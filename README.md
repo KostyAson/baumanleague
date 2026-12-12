@@ -1,0 +1,87 @@
+# Бауманская футбольная лига
+
+Сайт студенческой футбольной лиги МГТУ им. Н. Э. Баумана. Техническое задание — [`tz.md`](tz.md).
+
+- `backend/` — REST API (FastAPI, SQLAlchemy 2.0 async, PostgreSQL, Alembic)
+- `frontend/` — будет на этапе 6
+
+## Запуск backend (без Docker)
+
+### 1. База данных (один раз)
+
+PostgreSQL ставится из репозитория Ubuntu: `sudo apt install postgresql`.
+
+```bash
+# пользователь и две БД: рабочая и тестовая
+sudo -u postgres createuser --pwprompt bauman
+sudo -u postgres createdb -O bauman bauman_league
+sudo -u postgres createdb -O bauman bauman_league_test
+
+# расширение btree_gist (нужно для ограничения "игрок не в двух командах одновременно")
+sudo -u postgres psql -d bauman_league -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+sudo -u postgres psql -d bauman_league_test -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+```
+
+Если пользователь `bauman` уже создан, а пароль забыт:
+
+```bash
+sudo -u postgres psql -c "ALTER USER bauman WITH PASSWORD 'новый_пароль';"
+```
+
+### 2. Окружение Python
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev]'
+```
+
+### 3. Настройки
+
+```bash
+cp .env.example .env
+```
+
+В `.env` заменить `CHANGE_ME`: пароль БД в `DATABASE_URL` / `TEST_DATABASE_URL` и `JWT_SECRET`:
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(64))"
+```
+
+### 4. Миграции и запуск
+
+```bash
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+- API: http://127.0.0.1:8000/api/v1
+- Swagger: http://127.0.0.1:8000/docs
+- Проверка: `GET /api/v1/health`, `GET /api/v1/health/db` (доступность БД)
+
+### Тесты
+
+```bash
+pytest
+```
+
+## Структура backend
+
+```
+backend/
+├── app/
+│   ├── api/        # роутеры FastAPI
+│   ├── core/       # настройки, БД, безопасность (JWT, пароли), ошибки
+│   ├── models/     # SQLAlchemy-модели
+│   ├── schemas/    # Pydantic-схемы
+│   ├── services/   # бизнес-логика
+│   └── main.py
+├── migrations/     # Alembic
+├── tests/
+├── media/          # публичные файлы (логотипы, фото) — не в git
+├── private/        # документы заявок — не в git, наружу не раздаются
+└── pyproject.toml
+```
+
+Ошибки API возвращаются в формате `{"detail": {"code": "...", "message": "..."}}`.

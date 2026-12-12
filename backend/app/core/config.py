@@ -1,0 +1,50 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str = "postgresql+psycopg://bauman:bauman@localhost:5432/bauman_league"
+    test_database_url: str = "postgresql+psycopg://bauman:bauman@localhost:5432/bauman_league_test"
+
+    jwt_secret: str = "dev-secret-change-me"
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_minutes: int = 30
+    refresh_token_ttl_days: int = 14
+
+    media_dir: Path = Path("media")
+    private_dir: Path = Path("private")
+
+    cors_origins: list[str] = ["http://localhost:5173"]
+    debug: bool = False
+
+    api_prefix: str = "/api/v1"
+
+    @property
+    def media_path(self) -> Path:
+        return self._resolve(self.media_dir)
+
+    @property
+    def private_path(self) -> Path:
+        return self._resolve(self.private_dir)
+
+    @staticmethod
+    def _resolve(path: Path) -> Path:
+        return path if path.is_absolute() else BACKEND_DIR / path
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
