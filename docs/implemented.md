@@ -1,0 +1,139 @@
+# Что реализовано
+
+Состояние на 12.12.2026 (коммит `65a5806`). Ссылки на разделы — по [`TZ.md`](TZ.md).
+
+Проверка состояния:
+- `pytest`: 167 тестов, все проходят (~9 с);
+- `alembic check`: «No new upgrade operations detected», модели и миграция совпадают;
+- Python 3.14.4 в `backend/.venv`.
+
+Сводно: этап 1 ТЗ выполнен почти полностью (нет `scripts/seed.py`). Этап 2 выполнен примерно наполовину: готовы команды, составы, заявки, легионеры, сезоны, таблица, статистика и чистая логика сетки кубка. Нет протокола матча, расписания, хранения и продвижения сетки, суперкубка, файлов. Этапы 3–8 не начаты: из API есть только `/health`.
+
+## Этап 1. Каркас backend
+
+### Окружение и конфигурация
+- `backend/pyproject.toml`: все зависимости из раздела 12. В dev-зависимостях pytest, pytest-asyncio, httpx. `pytest-cov` не подключён.
+- `backend/.env.example`: БД, тестовая БД, JWT, TTL токенов, `MEDIA_DIR`, `PRIVATE_DIR`, `CORS_ORIGINS`, `DEBUG`. Файл `.env` в `.gitignore`.
+- `app/core/config.py`: настройки через pydantic-settings, относительные пути считаются от `backend/`.
+- `app/core/db.py`: async engine, `SessionLocal`, зависимость `get_session`, naming convention для ограничений.
+- `app/core/errors.py`: `AppError`, `NotFoundError`, `PermissionDeniedError`, `ConflictError`. Обработчик возвращает `{"detail": {"code", "message"}}`. Ошибки валидации (422) и `HTTPException` пока отдаются в стандартном формате FastAPI.
+- `app/core/security.py`: bcrypt, генерация пароля через `secrets` (14 символов: строчные, заглавные, цифры), создание и проверка JWT access/refresh с полем `ver` (версия токенов пользователя).
+- `app/main.py`: фабрика приложения, CORS, обработчик ошибок, префикс `/api/v1`, раздача `/media` (папка `private` наружу не раздаётся).
+- `app/api/health.py`: `GET /api/v1/health`, `GET /api/v1/health/db`.
+- `README.md`: установка PostgreSQL, venv, `.env`, миграции, запуск, тесты.
+
+### Модели и миграция (раздел 9)
+Все таблицы раздела 9 описаны в `app/models/`, у всех есть `created_at` и `updated_at`. Перечисления хранятся строками с CHECK-ограничением (`str_enum`).
+
+| Таблица | Файл |
+|---|---|
+| `season`, `transfer_window` | `models/season.py` |
+| `division`, `tournament`, `tournament_team` | `models/tournament.py` |
+| `venue` | `models/venue.py` |
+| `team` | `models/team.py` |
+| `player` | `models/player.py` |
+| `squad_membership` | `models/squad.py` |
+| `squad_application`, `application_document` | `models/application.py` |
+| `match`, `match_lineup`, `match_event`, `match_referee` | `models/match.py` |
+| `award_type`, `player_award` | `models/award.py` |
+| `user`, `audit_log` | `models/user.py` |
+
+Сверх ТЗ добавлено `user.token_version`: увеличивается при смене или сбросе пароля, чтобы старые refresh-токены переставали действовать.
+
+Все ограничения БД из раздела 9 реализованы:
+- уникальные (year, half) у сезона и (season_id, division_id) у турнира;
+- один кубок и один суперкубок на сезон, один текущий сезон (частичные индексы);
+- `home_team_id <> away_team_id`;
+- непересекающиеся периоды членства (`EXCLUDE USING gist`, полуинтервал `[joined_on, left_on)`);
+- одна нерассмотренная заявка на игрока;
+- CHECK на поля заявок `transfer`, `return`, `new_player`;
+- один вратарь на команду в матче;
+- уникальные `team.captain_player_id`, `user.team_id`, `user.login`;
+- `team_id` заполнен тогда и только тогда, когда роль `captain`.
+
+Дополнительно: порядок дат, минута события 1–60, ассистент только у голов и не равен автору, неотрицательный счёт, уникальный слот сетки `(tournament_id, round, bracket_slot)`, статусы `awaiting_consent`/`consent_declined` только у `transfer`.
+
+Миграция: `migrations/versions/2026_12_12_0411-4265decb53e6_initial_schema.py` (создаёт `btree_gist`). `migrations/env.py` принимает `-x db_url=...`.
+
+### Скрипты
+- `scripts/create_admin.py`: создание первого админа. Пароль вводится без эха, берётся из `ADMIN_PASSWORD` или генерируется. Пишется в аудит.
+- `scripts/seed.py` (тестовые данные): **не реализован**.
+
+## Этап 2. Сервисы бизнес-логики
+
+Все сервисы делают `flush` без `commit`, транзакцией управляет вызывающий код. Изменения пишутся в `audit_log` через `services/audit.py::log_action`.
+
+### Команды и аккаунты — `services/teams.py` (4.1, 4.2)
+- `create_team`: команда и аккаунт `captain` в одной транзакции. Логин `team-<транслит short_name>`, при совпадении `-2`, `-3` и т.д. Логин и пароль возвращаются один раз (`TeamCredentials`).
+- `set_captain`: назначение, смена, снятие капитана. Игрок не обязан состоять в команде. Ошибка `PLAYER_ALREADY_CAPTAIN`.
+- `reset_team_password`: новый пароль и `token_version += 1`.
+- `set_account_active`: блокировка и разблокировка аккаунта.
+
+### Составы — `services/squads.py` (6.4, 6.5)
+- `lock_team`: `SELECT … FOR UPDATE` строки команды.
+- `get_active_membership`, `has_unresolved_application`, `open_membership`, `close_membership`, `create_player`.
+- `release_player`: исключение (`left_via = release`) без окна и подтверждения. Убирает игрока из незакрытых составов команды на матчи `scheduled`/`postponed`. Ожидающие `transfer` из этой команды превращает в `return`/`pending`. Отметку капитана не трогает.
+- `undo_release`: отмена исключения, если игрок ещё свободен, с проверкой лимита легионеров.
+- `add_player_to_team`, `transfer_player`: прямые операции админа и проведение заявок, лимит легионеров по фактическому составу.
+
+### Заявки — `services/applications.py` (6.1–6.3, 6.8)
+- `submit_application` для `new_player`, `return`, `transfer`. Проверки: трансферное окно (`TRANSFER_WINDOW_CLOSED`; до начала сезона окно не нужно), одна заявка на игрока (`PLAYER_HAS_PENDING_APPLICATION`), статус игрока (`PLAYER_NOT_FREE_AGENT`, `PLAYER_IS_FREE_AGENT`, `SAME_TEAM`), лимит легионеров (`LEGIONNAIRE_LIMIT`). `check_window=False` — для админа и импорта.
+- Дубли при `new_player`: свободный агент → `PLAYER_NOT_FREE_AGENT` с подсказкой подать `return`; игрок в команде → `PLAYER_ALREADY_IN_TEAM` с подсказкой подать `transfer`.
+- `find_duplicate_players`: дубли для админа (ФИО и дата рождения без учёта регистра).
+- `cancel_application`: отмена своей командой, пока нет решения.
+
+### Решения по заявкам — `services/application_decisions.py` (6.3, 6.5)
+- `approve_application`, `reject_application` (админ): `new_player`/`return` из `pending`, `transfer` из `awaiting_consent`/`consent_declined`, иначе `APPLICATION_ALREADY_DECIDED`.
+- `consent_transfer`: согласие прежней команды сразу проводит переход, заполняет `consent_*` и `reviewed_*`. Ошибка `NOT_SOURCE_TEAM`. Работает и после закрытия окна.
+- `decline_transfer`: отказ с комментарием, статус `consent_declined`.
+- Проведение блокирует команду и заново проверяет лимит легионеров. Если игрок уже не в прежней команде — `PLAYER_NOT_IN_SOURCE_TEAM`.
+
+### Легионеры — `services/legionnaires.py` (6.8)
+- `get_legionnaire_slot`: данные для `GET /captain/team/legionnaire-slot` (`has_legionnaire`, `has_pending_application`, `can_apply`).
+- `ensure_can_apply_for_legionnaire` (при подаче), `ensure_roster_has_room` (при проведении).
+- `set_legionnaire`: админ отмечает легионера с проверкой лимита.
+
+### Сезоны — `services/seasons.py` (3.1, 6.2, 6.7)
+- `get_current_season`, `get_previous_season` (сезон, начавшийся непосредственно перед данным).
+- `is_transfer_window_open`, `ensure_transfer_window_open`.
+- `open_season`: делает сезон текущим, закрывает активные членства прошлого сезона его датой окончания (`season_end`), открывает `carried_over` в новом. Свободные агенты не переносятся.
+
+### Таблица лиги — `services/standings.py` (3.3, 3.6)
+- Чистая `build_standings`: очки → мини-таблица личных встреч (очки, разница, забитые) с пересчётом для оставшихся равных → общая разница → забитые → `tiebreak_override` → id. Форма — последние 5 матчей по дате.
+- `to_result`: технические результаты 5:0 и «поражение обеим» (0 очков, 0:5 каждой).
+- `get_standings(session, tournament_id)`: загрузка из БД.
+
+### Статистика — `services/stats.py` (раздел 7)
+- `compute_stats`: игры, голы (`goal`, `penalty_goal`), передачи, жёлтые, красные (`red` + `second_yellow`), MVP, пропущенные и сухие матчи вратаря. Только `finished` без технического результата. Разрез (игрок, турнир), фильтры по сезону и турниру.
+- `get_player_stats`: итог и разбивка по турнирам.
+- `get_leaders`, `rank_players`: рейтинги по `goals`, `assists`, `goal_contributions`, `mvp`, `clean_sheets`, `yellow_cards`, `red_cards`, `games`. Равные значения делят место, нули не попадают, есть `limit`/`offset`.
+
+### Сетка кубка — `services/bracket.py` (3.4), только чистая логика без БД
+- `bracket_size`: P — степень двойки не меньше N.
+- `slot_seed_order`: схема 1–P, 2–(P−1); номера 1 и 2 встречаются только в финале.
+- `rating_key`: посев по дивизиону текущего сезона, затем по дивизиону и месту прошлого. Новички последние в своём дивизионе.
+- `pick_bye_teams`: места без игры по приоритету, без дублей и неучастников. Если списка не хватает, места получают сильнейшие по посеву.
+- `plan_bracket`: план матчей всех раундов; команды без игры сразу стоят в слотах второго раунда.
+
+## Тесты (`backend/tests/`)
+- `conftest.py`: тестовая БД пересоздаётся из метаданных; каждый тест во внешней транзакции с откатом; фикстура `client` (httpx + ASGI).
+- `factories.py`: фабрики сезонов, дивизионов, команд, игроков, членств, турниров, матчей, пользователей, окон. `helpers.py`: `expect_integrity_error`.
+- Покрыто: ограничения БД (`test_db_*`), безопасность, health, команды и аккаунты, составы, заявки, решения по заявкам, легионеры, сезоны, таблица (чистая, технические результаты, из БД), статистика и фильтры, сетка.
+
+## Чего нет
+- API кроме `/health`: публичные эндпоинты, авторизация, панели капитана, судьи, админа.
+- Pydantic-схемы (`app/schemas/` пустая).
+- Протокол матча: составы, события, закрытие, повторное открытие.
+- Генерация расписания.
+- Сохранение сетки в БД, данные посева из прошлого сезона, правка сетки, продвижение победителя.
+- Суперкубок, завершение турниров, определение победителей.
+- История перемещений, титулы, профили команды и игрока.
+- Загрузка изображений и документов.
+- Импорт архива, `scripts/seed.py`, измерение покрытия.
+- Frontend и развёртывание.
+
+## Замеченные несоответствия
+- `README.md` ссылается на `tz.md` в корне, а ТЗ лежит в `docs/TZ.md`.
+- ТЗ 3.3: «команда играет только в одном дивизионе за сезон» — ни БД, ни сервисы это не проверяют.
+- ТЗ 11: покрытие сервисного слоя ≥ 80%, но `pytest-cov` не подключён и покрытие не измерялось.
+- ТЗ 10: единый формат ошибок, но 422 и `HTTPException` отдаются в формате FastAPI.
