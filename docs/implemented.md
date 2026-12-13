@@ -3,12 +3,12 @@
 Состояние на 13.12.2026. Ссылки на разделы — по [`TZ.md`](TZ.md).
 
 Проверка состояния:
-- `pytest`: 167 тестов, все проходят (~9 с);
+- `pytest`: 184 теста, все проходят (~9 с);
 - `alembic check`: «No new upgrade operations detected», модели и миграция совпадают;
 - Python 3.14.4 в `backend/.venv`.
 
 Базовое покрытие (задача 0.2, `pytest --cov=app --cov-report=term-missing`):
-- `app` целиком: **98%** (1198 строк, 21 не покрыта);
+- `app` целиком: **98%** (1236 строк, 20 не покрыто);
 - `app/services`: **99%** (745 строк, 8 не покрыто).
 - Порог `--cov-fail-under=80` для сервисов будет включён в задаче 2.17, когда сервисы будут готовы.
 
@@ -21,7 +21,7 @@
 - `backend/.env.example`: БД, тестовая БД, JWT, TTL токенов, `MEDIA_DIR`, `PRIVATE_DIR`, `CORS_ORIGINS`, `DEBUG`. Файл `.env` в `.gitignore`.
 - `app/core/config.py`: настройки через pydantic-settings, относительные пути считаются от `backend/`.
 - `app/core/db.py`: async engine, `SessionLocal`, зависимость `get_session`, naming convention для ограничений.
-- `app/core/errors.py`: `AppError`, `NotFoundError`, `PermissionDeniedError`, `ConflictError`. Обработчик возвращает `{"detail": {"code", "message"}}`. Ошибки валидации (422) и `HTTPException` пока отдаются в стандартном формате FastAPI.
+- `app/core/errors.py`: `AppError`, `NotFoundError`, `PermissionDeniedError`, `ConflictError`. `register_error_handlers` регистрирует обработчики для `AppError` (свой статус), `RequestValidationError` (422 `VALIDATION_ERROR` со списком `fields`), `StarletteHTTPException` (код по статусу: `NOT_FOUND`, `UNAUTHORIZED`, `FORBIDDEN`, `METHOD_NOT_ALLOWED`, иначе `HTTP_<код>` с сохранением заголовков) и `IntegrityError` (409; известные ограничения БД переводятся в коды ТЗ, остальные — `CONFLICT`). Любой ответ об ошибке — `{"detail": {"code", "message"}}` (ТЗ, раздел 10).
 - `app/core/security.py`: bcrypt, генерация пароля через `secrets` (14 символов: строчные, заглавные, цифры), создание и проверка JWT access/refresh с полем `ver` (версия токенов пользователя).
 - `app/main.py`: фабрика приложения, CORS, обработчик ошибок, префикс `/api/v1`, раздача `/media` (папка `private` наружу не раздаётся).
 - `app/api/health.py`: `GET /api/v1/health`, `GET /api/v1/health/db`.
@@ -123,7 +123,7 @@
 ## Тесты (`backend/tests/`)
 - `conftest.py`: тестовая БД пересоздаётся из метаданных; каждый тест во внешней транзакции с откатом; фикстура `client` (httpx + ASGI).
 - `factories.py`: фабрики сезонов, дивизионов, команд, игроков, членств, турниров, матчей, пользователей, окон. `helpers.py`: `expect_integrity_error`.
-- Покрыто: ограничения БД (`test_db_*`), безопасность, health, команды и аккаунты, составы, заявки, решения по заявкам, легионеры, сезоны, таблица (чистая, технические результаты, из БД), статистика и фильтры, сетка.
+- Покрыто: ограничения БД (`test_db_*`), безопасность, health, команды и аккаунты, составы, заявки, решения по заявкам, легионеры, сезоны, таблица (чистая, технические результаты, из БД), статистика и фильтры, сетка, единый формат ошибок (`test_errors.py` — временный роутер на реальном приложении).
 
 ## Чего нет
 - API кроме `/health`: публичные эндпоинты, авторизация, панели капитана, судьи, админа.
@@ -141,4 +141,3 @@
 ## Замеченные несоответствия
 - ТЗ 3.3: «команда играет только в одном дивизионе за сезон» — ни БД, ни сервисы это не проверяют.
 - ТЗ 11: покрытие сервисного слоя ≥ 80% — базовое покрытие сервисов 99%, но порог `--cov-fail-under` ещё не включён (задача 2.17).
-- ТЗ 10: единый формат ошибок, но 422 и `HTTPException` отдаются в формате FastAPI.
