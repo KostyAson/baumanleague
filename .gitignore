@@ -20,6 +20,9 @@ htmlcov/
 backend/media/
 backend/private/
 
+# Seed credentials (logins and passwords of team accounts) — не в git
+backend/seed_credentials.csv
+
 # Frontend
 node_modules/
 dist/

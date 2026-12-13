@@ -13,6 +13,7 @@ from app.core.errors import ConflictError, NotFoundError
 from app.models import (
     Match,
     MatchLineup,
+    Season,
     SquadApplication,
     SquadMembership,
     Team,
@@ -176,7 +177,13 @@ async def release_player(
 async def undo_release(
     session: AsyncSession, player_id: int, *, actor_id: int | None
 ) -> SquadMembership:
-    """Отмена исключения (только админ): членство восстанавливается, если игрок ещё свободен."""
+    """Отмена исключения (только админ): членство восстанавливается, если игрок ещё свободен.
+
+    Если исключение было в прошлом сезоне, а текущий сезон уже открыт, закрытое членство
+    прошлого сезона не переоткрывается (тогда бы появилось активное членство «чужого» сезона).
+    Вместо этого в текущем сезоне открывается новое членство той же команды со способом прихода
+    `return` (ТЗ, 6.4, 6.7). История сохраняет и исключение, и возвращение.
+    """
     player = await get_player(session, player_id)
     if await get_active_membership(session, player_id) is not None:
         raise ConflictError("PLAYER_NOT_FREE_AGENT", "Игрок уже состоит в команде")
@@ -191,6 +198,32 @@ async def undo_release(
     await lock_team(session, last.team_id)
     if player.is_legionnaire:
         await ensure_roster_has_room(session, last.team_id)
+
+    current = await session.scalar(select(Season).where(Season.is_current))
+    if current is not None and last.season_id != current.id:
+        # Исключение в прошлом сезоне: старое членство остаётся закрытым, открываем новое.
+        membership = await open_membership(
+            session,
+            player_id=player_id,
+            team_id=last.team_id,
+            season_id=current.id,
+            joined_on=current.start_date,
+            joined_via=JoinedVia.RETURN,
+            previous_membership_id=last.id,
+        )
+        await log_action(
+            session,
+            actor_id,
+            "squad.undo_release",
+            "squad_membership",
+            membership.id,
+            {
+                "player_id": player_id,
+                "team_id": last.team_id,
+                "reopened_in_season_id": current.id,
+            },
+        )
+        return membership
 
     last.left_on = None
     last.left_via = None

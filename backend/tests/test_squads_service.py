@@ -196,3 +196,34 @@ async def test_undo_release_respects_legionnaire_limit(
     with pytest.raises(AppError) as exc:
         await squads.undo_release(session, legionnaire.id, actor_id=None)
     assert exc.value.code == "LEGIONNAIRE_LIMIT"
+
+
+async def test_undo_release_in_past_season_opens_membership_in_current(
+    session: AsyncSession,
+) -> None:
+    """Исключение в прошлом сезоне не переоткрывается: в текущем сезоне создаётся новое (2.15)."""
+    previous = await make_season(
+        session, year=2025, start_date=date(2025, 9, 1), end_date=date(2025, 12, 30)
+    )
+    team = await make_team(session)
+    player = await make_player(session)
+    old = await make_membership(
+        session, player, team, previous, joined_on=date(2025, 9, 1)
+    )
+    await squads.release_player(session, player.id, actor_id=None, today=date(2025, 10, 1))
+    # текущий сезон открыт
+    current = await make_season(
+        session, year=2026, start_date=date(2026, 2, 1), end_date=date(2026, 6, 30), is_current=True
+    )
+
+    reopened = await squads.undo_release(session, player.id, actor_id=None)
+
+    assert reopened.id != old.id
+    assert reopened.season_id == current.id
+    assert reopened.team_id == team.id
+    assert reopened.joined_via == JoinedVia.RETURN
+    assert reopened.joined_on == current.start_date
+    # старое членство осталось закрытым: исключение не отменено задним числом
+    assert old.left_via == LeftVia.RELEASE and old.left_on == date(2025, 10, 1)
+    active = await squads.get_active_membership(session, player.id)
+    assert active is not None and active.id == reopened.id

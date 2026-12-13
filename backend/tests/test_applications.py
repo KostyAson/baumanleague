@@ -292,3 +292,29 @@ async def test_released_player_can_return_via_application(
     await squads.release_player(session, player.id, actor_id=None, today=IN_WINDOW)
     application = await submit(session, other, ApplicationType.RETURN, player_id=player.id)
     assert application.status == ApplicationStatus.PENDING
+
+
+async def test_application_for_player_captain_of_another_team(
+    session: AsyncSession, season: Season
+) -> None:
+    """Капитан может играть за другую команду или быть свободным агентом (ТЗ, 4.2)."""
+    captain_team, source, applicant = [await make_team(session) for _ in range(3)]
+    free_captain = await make_player(session)
+    captain_team.captain_player_id = free_captain.id
+    in_team_captain = await member(session, source, season)
+    other_team = await make_team(session)
+    other_team.captain_player_id = in_team_captain.id
+    await session.flush()
+
+    # капитан другой команды, свободный агент: заявка на возвращение принимается
+    return_application = await submit(
+        session, applicant, ApplicationType.RETURN, player_id=free_captain.id
+    )
+    assert return_application.status == ApplicationStatus.PENDING
+
+    # капитан другой команды, состоит в третьей: заявка на переход принимается
+    transfer_application = await submit(
+        session, applicant, ApplicationType.TRANSFER, player_id=in_team_captain.id
+    )
+    assert transfer_application.status == ApplicationStatus.AWAITING_CONSENT
+    assert transfer_application.from_team_id == source.id
