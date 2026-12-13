@@ -7,8 +7,9 @@
 Правку состава аккаунтом команды ограничивают параметром `captain_team_id` (вопрос 3 ТЗ): менять
 можно только свой состав и только до `scheduled_at` матча.
 
-Продвижение победителя по сетке кубка и обновление статуса турнира выполняются отдельно
-(задачи 2.9 и 2.11) и здесь не затрагиваются: закрытие протокола только меняет статус матча.
+Продвижение победителя по сетке кубка, определение победителя суперкубка и обновление статуса
+турнира выполняются после фиксации результата (`close_protocol`) и при повторном открытии
+(`reopen_protocol`) — задачи 2.9–2.11.
 """
 
 from collections.abc import Sequence
@@ -39,7 +40,10 @@ from app.models.enums import (
     UserRole,
 )
 from app.services.audit import log_action
+from app.services.bracket import advance_winner, retract_winner
 from app.services.schedule import get_match
+from app.services.supercup import record_supercup_winner, retract_supercup_winner
+from app.services.tournament_status import update_status_after_close, update_status_after_reopen
 
 # События-голы и события, к которым можно указать ассистента
 GOAL_EVENTS = (EventType.GOAL, EventType.PENALTY_GOAL)
@@ -408,6 +412,32 @@ async def _check_result(session: AsyncSession, match: Match) -> None:
     await _check_penalties(session, match)
 
 
+async def _apply_close_side_effects(
+    session: AsyncSession, match: Match, actor_id: int | None
+) -> None:
+    """После фиксации результата: продвижение по сетке, победитель суперкубка, статус турнира."""
+    tournament = await session.get(Tournament, match.tournament_id)
+    if tournament is not None:
+        if tournament.type == TournamentType.CUP:
+            await advance_winner(session, match, actor_id=actor_id)
+        elif tournament.type == TournamentType.SUPERCUP:
+            await record_supercup_winner(session, match, actor_id=actor_id)
+    await update_status_after_close(session, match, actor_id=actor_id)
+
+
+async def _retract_before_reopen(
+    session: AsyncSession, match: Match, actor_id: int | None
+) -> None:
+    """Перед повторным открытием отменяет продвижение по сетке и победителя суперкубка (ТЗ, 2.7)."""
+    tournament = await session.get(Tournament, match.tournament_id)
+    if tournament is None:
+        return
+    if tournament.type == TournamentType.CUP:
+        await retract_winner(session, match, actor_id=actor_id)
+    elif tournament.type == TournamentType.SUPERCUP:
+        await retract_supercup_winner(session, match, actor_id=actor_id)
+
+
 async def close_protocol(
     session: AsyncSession, match_id: int, *, actor_id: int | None = None
 ) -> Match:
@@ -415,8 +445,8 @@ async def close_protocol(
 
     Проверки для обычного результата: счёт совпадает с событиями (автогол — сопернику), в обоих
     составах есть вратарь, MVP входит в состав, правила пенальти. При техническом результате
-    составы и события необязательны. Продвижение по сетке и обновление статуса турнира — отдельно
-    (задачи 2.9, 2.11).
+    составы и события необязательны. После фиксации результата выполняется продвижение по сетке
+    кубка, определение победителя суперкубка и обновление статуса турнира.
     """
     match = await get_match(session, match_id)
     if match.protocol_status == ProtocolStatus.CLOSED:
@@ -444,6 +474,7 @@ async def close_protocol(
             ),
         },
     )
+    await _apply_close_side_effects(session, match, actor_id)
     return match
 
 
@@ -452,16 +483,19 @@ async def reopen_protocol(
 ) -> Match:
     """Повторное открытие протокола (только админ): матч снова `scheduled`, протокол `open`.
 
-    Продвижение победителя по сетке и связанная с ним проверка `NEXT_ROUND_PLAYED` относятся к
-    задаче 2.9 и здесь не выполняются.
+    Перед открытием отменяется продвижение по сетке кубка: если следующий матч уже сыгран —
+    `NEXT_ROUND_PLAYED`. Для суперкубка снимается победитель. Статус турнира возвращается в
+    `ongoing` (ТЗ, 2.7, 2.9, 2.11).
     """
     match = await get_match(session, match_id)
     if match.protocol_status != ProtocolStatus.CLOSED:
         raise AppError("PROTOCOL_NOT_CLOSED", "Протокол матча не закрыт")
+    await _retract_before_reopen(session, match, actor_id)
     match.protocol_status = ProtocolStatus.OPEN
     match.status = MatchStatus.SCHEDULED
     await session.flush()
     await log_action(session, actor_id, "protocol.reopen", "match", match_id)
+    await update_status_after_reopen(session, match, actor_id=actor_id)
     return match
 
 

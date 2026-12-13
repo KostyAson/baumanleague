@@ -177,12 +177,14 @@ applications.py ──► squads, players, legionnaires, seasons, audit
 application_decisions.py ──► applications, players, squads, audit
 teams.py ──► core.security, audit
 schedule.py ──► tournaments, catalog, audit
-protocol.py ──► schedule (get_match), audit
+bracket.py ──► schedule, seasons, standings, tournaments, audit (и чистая математика сетки)
+supercup.py ──► bracket, seasons, standings, tournaments, audit
+tournament_status.py ──► bracket, standings, tournaments, audit
+protocol.py ──► schedule (get_match), bracket, supercup, tournament_status, audit
 
 standings.py   — только модели (расчёт таблицы)
 stats.py       — только модели (расчёт статистики)
 catalog.py     — только модели (справочники) + audit
-bracket.py     — вообще без БД (математика сетки)
 ```
 
 ### 5.3 Что делает каждый сервис
@@ -269,14 +271,20 @@ transfer:  awaiting_consent ──прежняя команда согласна
 - разбивка по турнирам;
 - рейтинги лидеров (`get_leaders` и `rank_players`: равные значения делят место).
 
-**`bracket.py` — математика сетки кубка без БД.**
+**`bracket.py` — математика сетки кубка и её хранение в БД.**
+Чистая часть (без БД):
 - `bracket_size` — ближайшая степень двойки.
 - `slot_seed_order` — стандартная расстановка (1 против P, 2 против P−1…).
 - `rating_key` — сила команды для посева.
 - `pick_bye_teams` — кто проходит без игры.
 - `plan_bracket` — итоговый список матчей всех раундов.
 
-Сохранение плана в БД и продвижение победителя ещё не написаны (задачи 2.8 и 2.9 плана).
+Работа с БД (задачи 2.8, 2.9):
+- `load_cup_teams` и `bye_priority` — данные для посева (дивизион команды в текущем сезоне, дивизион и место в прошлом) и приоритет мест без игры (победители прошлого сезона, таблица Лиги инженеров).
+- `generate_bracket` — записывает посев и матчи в БД; повторно, пока не начался первый раунд (`BRACKET_LOCKED`).
+- `update_bracket_slot` — ручная правка пары до начала первого раунда.
+- `match_winner` и `advance_winner` — продвижение победителя после закрытия протокола: слот `ceil(s/2)`, финал → победитель турнира, `both_lose` → соперник проходит без игры (`cancelled`).
+- `retract_winner` — откат продвижения при повторном открытии протокола (`NEXT_ROUND_PLAYED`, если следующий матч закрыт).
 
 **`schedule.py` — расписание лиги (3.7).**
 - `round_robin()` — чистая функция: круговое расписание методом кругов. При нечётном числе команд добавляется фиктивная команда (её пара — выходной). Хозяева чередуются, во втором круге команды меняются местами.
@@ -287,9 +295,18 @@ transfer:  awaiting_consent ──прежняя команда согласна
 - `set_lineup()` — полная замена состава команды. Каждый игрок должен состоять в команде на дату матча (дата `scheduled_at` в `settings.timezone`), ровно один вратарь, без повторов. Протокол должен быть открыт (`PROTOCOL_CLOSED`), матч не отменён. При `captain_team_id` аккаунт команды меняет только свой состав и только до `scheduled_at` (`LINEUP_LOCKED`, вопрос 3 ТЗ).
 - `set_events()` — замена событий. Игрок и ассистент — из состава; ассистент только для голов (`goal`/`penalty_goal`). `team_id` события берётся из состава, у автогола хранится команда игрока, а гол идёт сопернику.
 - `set_result()` — счёт, пенальти и MVP (снимает технический результат). `set_technical_result()` — автосчёт 5:0/0:5, `both_lose` или снятие результата.
-- `close_protocol()` — проверки раздела 8 (счёт = событиям с учётом автоголов, вратарь в каждом составе, MVP из состава, правила пенальти), затем `status = finished`, `protocol_status = closed`. `reopen_protocol()` возвращает матч в `scheduled`/`open`.
+- `close_protocol()` — проверки раздела 8 (счёт = событиям с учётом автоголов, вратарь в каждом составе, MVP из состава, правила пенальти), затем `status = finished`, `protocol_status = closed`. После фиксации результата вызывает `bracket.advance_winner()` (кубок), `supercup.record_supercup_winner()` (суперкубок) и `tournament_status.update_status_after_close()`. `reopen_protocol()` возвращает матч в `scheduled`/`open`, откатывая продвижение (`bracket.retract_winner`, `supercup.retract_supercup_winner`) и возвращая статус турнира в `ongoing`.
 - Судьи: `assign_referee()` (только роль `referee`), `unassign_referee()`, `ensure_referee_assigned()`.
-- Продвижение победителя по сетке (задача 2.9) и обновление статуса турнира (задача 2.11) здесь не выполняются.
+
+**`supercup.py` — суперкубок (3.5, задача 2.10).**
+- `determine_supercup_participants()` — победитель Кубка и победитель Лиги инженеров; если это одна команда — вместо неё 2-е место Лиги инженеров. Лига и кубок должны быть `finished` (`TOURNAMENTS_NOT_FINISHED`). Турнир суперкубка создаётся автоматически; матч создаётся или обновляется.
+- `set_supercup_participants()` — ручная правка админом (закрытый протокол → `PROTOCOL_CLOSED`).
+- `record_supercup_winner()` / `retract_supercup_winner()` — победитель после закрытия протокола и снятие при повторном открытии.
+
+**`tournament_status.py` — статус турниров и победители (3.3–3.5, задача 2.11).**
+- `update_status_after_close()` — после закрытия протокола `planned → ongoing`; лига → `finished`, когда все матчи `finished`/`cancelled`, победитель — 1-е место таблицы.
+- `update_status_after_reopen()` — возвращает `ongoing`, у лиги снимает победителя.
+- `finish_tournament()` и `set_winner()` — ручное завершение турнира и назначение победителя админом.
 
 ## 6. Как пройдёт запрос, когда появится API
 
@@ -345,11 +362,11 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 | `factories.py` | Быстрое создание тестовых данных: `make_season`, `make_team`, `make_player`, `make_membership`, `make_match`… Делают `flush`, но не `commit`. |
 | `helpers.py` | `expect_integrity_error` — проверить, что БД отвергла запись из-за ограничения. |
 | `test_db_*.py` | Проверяют сами ограничения БД: членства не пересекаются, один вратарь и т.д. |
-| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_protocol_service.py`, `test_catalog.py`). |
+| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_protocol_service.py`, `test_catalog.py`). Отдельно: `test_bracket.py`/`test_bracket_plan.py` — чистая логика сетки, `test_bracket_db.py` — сетка в БД, `test_bracket_advance.py` — продвижение победителя, `test_supercup.py`, `test_tournament_status.py`. |
 
 Как устроен `conftest.py`:
 - Фикстура `engine` один раз за прогон пересоздаёт схему тестовой БД (`bauman_league_test`) прямо из моделей (`create_all`), а не через миграции. Поэтому отдельная проверка `alembic check` тоже важна.
-- Фикстура `session` открывает внешнюю транзакцию и откатывает её после теста. Каждый тест начинает с чистой базы, и прогон быстрый: 236 тестов примерно за 11 секунд.
+- Фикстура `session` открывает внешнюю транзакцию и откатывает её после теста. Каждый тест начинает с чистой базы, и прогон быстрый: 378 тестов примерно за 20 секунд.
 - Фикстура `client` — HTTP-клиент к приложению. Сейчас она работает с рабочей БД, а не с тестовой: подмена `get_session` ещё не сделана (задача 3.1 плана).
 
 ## 10. Скрипты, настройки, запуск
@@ -371,4 +388,4 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 2. **Правила** (`services/`): каждая операция лиги — одна функция. Она проверяет условия, меняет данные, пишет аудит и бросает `AppError` при нарушении. Транзакцию она не завершает.
 3. **Защита от ошибок на уровне БД**: важнейшие правила (одна команда у игрока в каждый момент, одна заявка на игрока, один вратарь, один капитан) продублированы ограничениями PostgreSQL.
 4. **Таблицы и статистика вычисляются** из матчей, а не хранятся.
-5. **Дальше по плану**: справочники (дивизионы, площадки, типы наград) и CRUD сезонов, окон и турниров уже готовы (задача 2.1); дальше — протокол матча, расписание и сетка в БД (этап 2), затем слой `api/` + `schemas/` поверх готовых сервисов (этапы 3–4), затем frontend.
+5. **Дальше по плану**: сервисы этапа 2 почти готовы (остались история и титулы, публичные выборки, файлы, seed); следующая крупная часть — слой `api/` + `schemas/` поверх сервисов (этапы 3–4), затем импорт архива и frontend.
