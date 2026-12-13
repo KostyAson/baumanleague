@@ -177,6 +177,7 @@ applications.py ──► squads, players, legionnaires, seasons, audit
 application_decisions.py ──► applications, players, squads, audit
 teams.py ──► core.security, audit
 schedule.py ──► tournaments, catalog, audit
+protocol.py ──► schedule (get_match), audit
 
 standings.py   — только модели (расчёт таблицы)
 stats.py       — только модели (расчёт статистики)
@@ -282,6 +283,14 @@ transfer:  awaiting_consent ──прежняя команда согласна
 - `generate_league_schedule()` — только для лиги (`NOT_A_LEAGUE`): берёт команды турнира и `rounds_count`, создаёт матчи `scheduled`. Если расписание уже есть — `SCHEDULE_EXISTS`; `replace=True` пересоздаёт, пока не сыгран ни один матч. Без `start_at` матчи создаются без даты.
 - `update_match()`, `postpone_match()`, `cancel_match()` — правка админом; закрытый протокол → `PROTOCOL_CLOSED`.
 
+**`protocol.py` — протокол матча (задачи 2.5–2.7).**
+- `set_lineup()` — полная замена состава команды. Каждый игрок должен состоять в команде на дату матча (дата `scheduled_at` в `settings.timezone`), ровно один вратарь, без повторов. Протокол должен быть открыт (`PROTOCOL_CLOSED`), матч не отменён. При `captain_team_id` аккаунт команды меняет только свой состав и только до `scheduled_at` (`LINEUP_LOCKED`, вопрос 3 ТЗ).
+- `set_events()` — замена событий. Игрок и ассистент — из состава; ассистент только для голов (`goal`/`penalty_goal`). `team_id` события берётся из состава, у автогола хранится команда игрока, а гол идёт сопернику.
+- `set_result()` — счёт, пенальти и MVP (снимает технический результат). `set_technical_result()` — автосчёт 5:0/0:5, `both_lose` или снятие результата.
+- `close_protocol()` — проверки раздела 8 (счёт = событиям с учётом автоголов, вратарь в каждом составе, MVP из состава, правила пенальти), затем `status = finished`, `protocol_status = closed`. `reopen_protocol()` возвращает матч в `scheduled`/`open`.
+- Судьи: `assign_referee()` (только роль `referee`), `unassign_referee()`, `ensure_referee_assigned()`.
+- Продвижение победителя по сетке (задача 2.9) и обновление статуса турнира (задача 2.11) здесь не выполняются.
+
 ## 6. Как пройдёт запрос, когда появится API
 
 Пример: капитан исключает игрока.
@@ -336,7 +345,7 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 | `factories.py` | Быстрое создание тестовых данных: `make_season`, `make_team`, `make_player`, `make_membership`, `make_match`… Делают `flush`, но не `commit`. |
 | `helpers.py` | `expect_integrity_error` — проверить, что БД отвергла запись из-за ограничения. |
 | `test_db_*.py` | Проверяют сами ограничения БД: членства не пересекаются, один вратарь и т.д. |
-| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_catalog.py`). |
+| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_protocol_service.py`, `test_catalog.py`). |
 
 Как устроен `conftest.py`:
 - Фикстура `engine` один раз за прогон пересоздаёт схему тестовой БД (`bauman_league_test`) прямо из моделей (`create_all`), а не через миграции. Поэтому отдельная проверка `alembic check` тоже важна.

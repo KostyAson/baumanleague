@@ -3,16 +3,16 @@
 Состояние на 13.12.2026. Ссылки на разделы — по [`TZ.md`](TZ.md).
 
 Проверка состояния:
-- `pytest`: 286 тестов, все проходят (~14 с);
+- `pytest`: 345 тестов, все проходят (~20 с);
 - `alembic check`: «No new upgrade operations detected», модели и миграция совпадают;
 - Python 3.14.4 в `backend/.venv`.
 
 Покрытие (задача 0.2, `pytest --cov=app --cov-report=term-missing`):
-- `app` целиком: **99%** (1790 строк, 18 не покрыто);
-- `app/services`: **99%** (1296 строк, 6 не покрыто). Сервисы задачи 2.1 (`catalog.py`, `tournaments.py`, CRUD сезонов и окон в `seasons.py`) покрыты на 100%.
+- `app` целиком: **99%** (2011 строк, 18 не покрыто);
+- `app/services`: **99%** (1515 строк, 5 не покрыто). Сервисы задач 2.1 и 2.3–2.7 (`catalog.py`, `tournaments.py`, CRUD сезонов и окон в `seasons.py`, `schedule.py`, `protocol.py`) покрыты на 100%.
 - Порог `--cov-fail-under=80` для сервисов будет включён в задаче 2.17, когда сервисы будут готовы.
 
-Сводно: этап 1 ТЗ выполнен почти полностью (нет `scripts/seed.py`). Этап 2 выполнен больше половины: готовы команды, игроки, составы, заявки, легионеры, сезоны (включая CRUD сезонов и трансферных окон), турниры и их участники, справочники (дивизионы, площадки, типы наград), расписание лиги, таблица, статистика и чистая логика сетки кубка. Нет протокола матча, хранения и продвижения сетки, суперкубка, файлов. Этапы 3–8 не начаты: из API есть только `/health`.
+Сводно: этап 1 ТЗ выполнен почти полностью (нет `scripts/seed.py`). Этап 2 выполнен больше половины: готовы команды, игроки, составы, заявки, легионеры, сезоны (включая CRUD сезонов и трансферных окон), турниры и их участники, справочники (дивизионы, площадки, типы наград), расписание лиги, таблица, статистика, чистая логика сетки кубка и протокол матча (составы, события, счёт, закрытие, судьи). Нет хранения и продвижения сетки, суперкубка, статусов турниров и победителей, файлов. Этапы 3–8 не начаты: из API есть только `/health`.
 
 ## Этап 1. Каркас backend
 
@@ -125,6 +125,15 @@
 - `generate_league_schedule(tournament_id, *, start_at=None, interval_days=7, replace=False)`: только для лиги (`NOT_A_LEAGUE`); команды берутся из `tournament_team`, число туров — из `tournament.rounds_count`. При существующих матчах — `SCHEDULE_EXISTS`; `replace=True` удаляет старое расписание, пока не сыгран ни один матч. `start_at=None` — матчи создаются без даты.
 - `update_match` (дата, площадка, тур), `postpone_match` → `postponed`, `cancel_match` → `cancelled`. Для закрытого протокола — `PROTOCOL_CLOSED`.
 
+### Протокол матча — `services/protocol.py` (2.5–2.7, раздел 8)
+- `set_lineup(match_id, team_id, players, *, actor_id=None, captain_team_id=None)`: полная замена состава одной команды (`players` — `(player_id, shirt_number, is_goalkeeper)`). Проверки: протокол открыт (`PROTOCOL_CLOSED`), матч не отменён (`MATCH_CANCELLED`), команда участвует в матче (`TEAM_NOT_IN_MATCH`), каждый игрок состоит в команде на дату матча (`PLAYER_NOT_IN_TEAM`), ровно один вратарь (`GOALKEEPER_REQUIRED`), игроки не повторяются (`DUPLICATE_PLAYERS`). «Дата матча» — дата `scheduled_at` в `settings.timezone` (без даты — сегодняшняя). При `captain_team_id` аккаунт команды меняет только свой состав (403) и только до `scheduled_at` (`LINEUP_LOCKED`, вопрос 3 ТЗ).
+- `set_events(match_id, events, *, actor_id=None)`: полная замена событий (`EventInput`: `type`, `player_id`, `assist_player_id?`, `minute?`). Игрок и ассистент — из состава своей команды (`PLAYER_NOT_IN_LINEUP`, `ASSIST_NOT_IN_TEAM`); ассистент только для `goal`/`penalty_goal` (`ASSIST_NOT_ALLOWED`) и не автор гола; минута 1–60. `team_id` события берётся из состава; у автогола хранится команда игрока, а гол идёт сопернику.
+- `set_result(match_id, *, home_score, away_score, home_penalties=None, away_penalties=None, mvp_player_id=None)`: счёт, пенальти и MVP. Снимает технический результат.
+- `set_technical_result(match_id, result | None)`: `home_win`/`away_win` → счёт 5:0/0:5, `both_lose` → поле счёта не заполняется, результат считает таблица (`to_result`); `None` снимает технический результат и автосчёт.
+- `close_protocol(match_id, *, actor_id=None)`: проверки раздела 8 (счёт по событиям с учётом автоголов `SCORE_MISMATCH`, вратарь в обоих составах `GOALKEEPER_REQUIRED`, MVP из состава `MVP_NOT_IN_LINEUP`, пенальти — в лиге не заполняются `PENALTIES_NOT_ALLOWED`, в кубке при ничьей обязательны и не ничейные `PENALTIES_REQUIRED`), затем `status = finished`, `protocol_status = closed`. При техническом результате составы и события необязательны. Продвижение по сетке и статус турнира — отдельно (задачи 2.9, 2.11).
+- `reopen_protocol(match_id, *, actor_id=None)`: открывает протокол заново (`protocol_status = open`, `status = scheduled`). `NEXT_ROUND_PLAYED` и очистка слота следующего раунда — задача 2.9.
+- Судьи: `assign_referee` (только роль `referee` — `NOT_A_REFEREE`; повторно `REFEREE_ALREADY_ASSIGNED`), `unassign_referee` (`REFEREE_NOT_ASSIGNED`), `ensure_referee_assigned` (иначе 403 `NOT_ASSIGNED_REFEREE`).
+
 ### Справочники — `services/catalog.py` (2.1)
 - Дивизионы: `create_division`, `update_division`, `delete_division`. Уникальность `level` (`DIVISION_LEVEL_EXISTS`), удаление при использовании в турнирах → `IN_USE`.
 - Площадки: `create_venue`, `update_venue`, `delete_venue`. Удаление при использовании в матчах → `IN_USE`.
@@ -150,12 +159,11 @@
 ## Тесты (`backend/tests/`)
 - `conftest.py`: тестовая БД пересоздаётся из метаданных; каждый тест во внешней транзакции с откатом; фикстура `client` (httpx + ASGI).
 - `factories.py`: фабрики сезонов, дивизионов, команд, игроков, членств, турниров, матчей, пользователей, окон, площадок, типов наград и наград игроков. `helpers.py`: `expect_integrity_error`.
-- Покрыто: ограничения БД (`test_db_*`), безопасность, health, команды и аккаунты, игроки (`test_players_service.py`), составы, заявки, решения по заявкам, легионеры, сезоны (включая CRUD сезонов и окон — `test_seasons.py`), турниры и участники (`test_tournaments_service.py`), расписание (`test_schedule_service.py`), справочники (`test_catalog.py`), таблица (чистая, технические результаты, из БД), статистика и фильтры, сетка, единый формат ошибок (`test_errors.py` — временный роутер на реальном приложении).
+- Покрыто: ограничения БД (`test_db_*`), безопасность, health, команды и аккаунты, игроки (`test_players_service.py`), составы, заявки, решения по заявкам, легионеры, сезоны (включая CRUD сезонов и окон — `test_seasons.py`), турниры и участники (`test_tournaments_service.py`), расписание (`test_schedule_service.py`), протокол матча (`test_protocol_service.py`), справочники (`test_catalog.py`), таблица (чистая, технические результаты, из БД), статистика и фильтры, сетка, единый формат ошибок (`test_errors.py` — временный роутер на реальном приложении).
 
 ## Чего нет
 - API кроме `/health`: публичные эндпоинты, авторизация, панели капитана, судьи, админа.
 - Pydantic-схемы (`app/schemas/` пустая).
-- Протокол матча: составы, события, закрытие, повторное открытие.
 - Сохранение сетки в БД, данные посева из прошлого сезона, правка сетки, продвижение победителя.
 - Суперкубок (участники и победитель), завершение турниров и определение победителей.
 - История перемещений, титулы, профили команды и игрока.
