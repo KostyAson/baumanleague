@@ -2,11 +2,11 @@
 
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
-from app.models import Player, SquadApplication
+from app.models import SquadApplication
 from app.models.enums import (
     UNRESOLVED_APPLICATION_STATUSES,
     ApplicationStatus,
@@ -14,10 +14,10 @@ from app.models.enums import (
 )
 from app.services.audit import log_action
 from app.services.legionnaires import ensure_can_apply_for_legionnaire
+from app.services.players import find_duplicate_players, get_player
 from app.services.seasons import ensure_transfer_window_open, get_current_season
 from app.services.squads import (
     get_active_membership,
-    get_player,
     has_unresolved_application,
     lock_team,
 )
@@ -28,30 +28,6 @@ async def get_application(session: AsyncSession, application_id: int) -> SquadAp
     if application is None:
         raise NotFoundError("Заявка не найдена", code="APPLICATION_NOT_FOUND")
     return application
-
-
-async def find_duplicate_players(
-    session: AsyncSession,
-    last_name: str,
-    first_name: str,
-    birth_date: date | None,
-    middle_name: str | None = None,
-) -> list[Player]:
-    """Игроки с теми же ФИО и датой рождения (без учёта регистра). Нужны и при подаче
-    заявки `new_player`, и админу при подтверждении (ТЗ, 6.2)."""
-    query = select(Player).where(
-        func.lower(Player.last_name) == last_name.strip().lower(),
-        func.lower(Player.first_name) == first_name.strip().lower(),
-    )
-    query = query.where(
-        Player.birth_date.is_(None) if birth_date is None else Player.birth_date == birth_date
-    )
-    if middle_name:
-        query = query.where(
-            (Player.middle_name.is_(None))
-            | (func.lower(Player.middle_name) == middle_name.strip().lower())
-        )
-    return list(await session.scalars(query.order_by(Player.id)))
 
 
 async def _submit_new_player(

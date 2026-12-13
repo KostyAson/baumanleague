@@ -13,7 +13,6 @@ from app.core.errors import ConflictError, NotFoundError
 from app.models import (
     Match,
     MatchLineup,
-    Player,
     SquadApplication,
     SquadMembership,
     Team,
@@ -29,6 +28,7 @@ from app.models.enums import (
 )
 from app.services.audit import log_action
 from app.services.legionnaires import ensure_roster_has_room
+from app.services.players import get_player
 from app.services.seasons import get_current_season
 
 
@@ -38,13 +38,6 @@ async def lock_team(session: AsyncSession, team_id: int) -> Team:
     if team is None:
         raise NotFoundError("Команда не найдена", code="TEAM_NOT_FOUND")
     return team
-
-
-async def get_player(session: AsyncSession, player_id: int) -> Player:
-    player = await session.get(Player, player_id)
-    if player is None:
-        raise NotFoundError("Игрок не найден", code="PLAYER_NOT_FOUND")
-    return player
 
 
 async def get_active_membership(session: AsyncSession, player_id: int) -> SquadMembership | None:
@@ -114,31 +107,6 @@ async def _clear_future_lineups(session: AsyncSession, player_id: int, team_id: 
         )
     )
     return result.rowcount or 0
-
-
-async def create_player(
-    session: AsyncSession,
-    *,
-    last_name: str,
-    first_name: str,
-    middle_name: str | None = None,
-    birth_date: date | None = None,
-    photo_url: str | None = None,
-    is_legionnaire: bool = False,
-    external_id: str | None = None,
-) -> Player:
-    player = Player(
-        last_name=last_name,
-        first_name=first_name,
-        middle_name=middle_name,
-        birth_date=birth_date,
-        photo_url=photo_url,
-        is_legionnaire=is_legionnaire,
-        external_id=external_id,
-    )
-    session.add(player)
-    await session.flush()
-    return player
 
 
 def _convert_awaiting_transfers_to_return(

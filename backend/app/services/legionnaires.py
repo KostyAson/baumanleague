@@ -100,7 +100,8 @@ async def set_legionnaire(
     """Админ отмечает игрока легионером: та же проверка лимита по составу (ТЗ, 6.8)."""
     # Импорт здесь, чтобы не было цикла: squads импортирует legionnaires
     from app.services.audit import log_action
-    from app.services.squads import get_active_membership, get_player, lock_team
+    from app.services.players import get_player
+    from app.services.squads import get_active_membership, lock_team
 
     player = await get_player(session, player_id)
     if is_legionnaire and not player.is_legionnaire:

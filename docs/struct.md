@@ -169,10 +169,11 @@ Venue (площадка)
 audit.py ◄──────────────────────────── почти все
 seasons.py ──► audit
 tournaments.py ──► seasons, audit
-legionnaires.py ──► (models; внутри функции — squads, audit)
-squads.py ──► audit, legionnaires, seasons
-applications.py ──► squads, legionnaires, seasons, audit
-application_decisions.py ──► applications, squads, audit
+legionnaires.py ──► (models; внутри функции — squads, players, audit)
+players.py ──► audit (внутри функции — squads)
+squads.py ──► audit, legionnaires, players, seasons
+applications.py ──► squads, players, legionnaires, seasons, audit
+application_decisions.py ──► applications, players, squads, audit
 teams.py ──► core.security, audit
 
 standings.py   — только модели (расчёт таблицы)
@@ -199,7 +200,14 @@ bracket.py     — вообще без БД (математика сетки)
 
 **`teams.py` — команды и аккаунты.**
 - `create_team()` в одной транзакции создаёт команду и пользователя `captain`: логин из транслита короткого названия (`team-sm-7`, при совпадении `-2`), случайный пароль. Пароль возвращается в открытом виде один раз, в БД хранится только хеш.
+- `update_team()` — правка названия (только админ). Логин аккаунта не меняется.
 - `set_captain()`, `reset_team_password()`, `set_account_active()` — капитан, сброс пароля, блокировка аккаунта.
+
+**`players.py` — игроки.**
+- `get_player()`, `find_duplicate_players()` — поиск игрока и дублей по ФИО и дате рождения.
+- `create_player()` — создание игрока админом без заявки. Дубли не блокируют создание, а возвращаются вместе с игроком.
+- `update_player()` — правка ФИО и даты рождения. При `team_id` (аккаунт команды) — только игрока своего состава. Признак «легионер» меняется только через `legionnaires.set_legionnaire`.
+- `set_shirt_number()` — номер игрока в заявке команды (поле `squad_membership.shirt_number`).
 
 **`squads.py` — составы, «низкоуровневые» операции с членством.**
 - `lock_team()` делает `SELECT … FOR UPDATE` строки команды. Это очередь: две параллельные операции с одной командой выполняются по одной. Без этого можно было бы одновременно провести двух легионеров.
@@ -321,7 +329,7 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 | `factories.py` | Быстрое создание тестовых данных: `make_season`, `make_team`, `make_player`, `make_membership`, `make_match`… Делают `flush`, но не `commit`. |
 | `helpers.py` | `expect_integrity_error` — проверить, что БД отвергла запись из-за ограничения. |
 | `test_db_*.py` | Проверяют сами ограничения БД: членства не пересекаются, один вратарь и т.д. |
-| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_catalog.py`). |
+| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_catalog.py`). |
 
 Как устроен `conftest.py`:
 - Фикстура `engine` один раз за прогон пересоздаёт схему тестовой БД (`bauman_league_test`) прямо из моделей (`create_all`), а не через миграции. Поэтому отдельная проверка `alembic check` тоже важна.

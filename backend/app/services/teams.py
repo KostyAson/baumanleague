@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.security import generate_password, hash_password
 from app.models import Player, Team, User
 from app.models.enums import UserRole
@@ -130,6 +130,34 @@ async def get_team(session: AsyncSession, team_id: int) -> Team:
     team = await session.get(Team, team_id)
     if team is None:
         raise NotFoundError("Команда не найдена", code="TEAM_NOT_FOUND")
+    return team
+
+
+async def update_team(
+    session: AsyncSession,
+    team_id: int,
+    *,
+    name: str | None = None,
+    short_name: str | None = None,
+    actor_id: int | None = None,
+) -> Team:
+    """Правка названия команды (только админ). Логин аккаунта не меняется: он генерируется
+    один раз при создании команды (ТЗ, 4.1)."""
+    team = await get_team(session, team_id)
+    diff: dict[str, str] = {}
+    if name is not None:
+        if not name.strip():
+            raise AppError("VALIDATION_ERROR", "Название команды не может быть пустым")
+        team.name = name.strip()
+        diff["name"] = team.name
+    if short_name is not None:
+        if not short_name.strip():
+            raise AppError("VALIDATION_ERROR", "Короткое название команды не может быть пустым")
+        team.short_name = short_name.strip()
+        diff["short_name"] = team.short_name
+    await session.flush()
+    if diff:
+        await log_action(session, actor_id, "team.update", "team", team.id, diff)
     return team
 
 

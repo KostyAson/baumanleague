@@ -136,3 +136,45 @@ async def test_team_not_found(session: AsyncSession) -> None:
         await teams_service.reset_team_password(session, -1)
     with pytest.raises(NotFoundError):
         await teams_service.set_captain(session, -1, None)
+
+
+async def test_update_team_keeps_account_login(session: AsyncSession) -> None:
+    created = await teams_service.create_team(session, name="Старое", short_name="OLD")
+
+    team = await teams_service.update_team(
+        session, created.team.id, name="Новое", short_name="NEW"
+    )
+
+    assert team.name == "Новое" and team.short_name == "NEW"
+    # логин аккаунта выводится из короткого названия при создании и не меняется
+    account = await session.get(User, created.account.id)
+    assert account is not None and account.login == created.credentials.login
+
+
+async def test_update_team_rejects_empty_name(session: AsyncSession) -> None:
+    created = await teams_service.create_team(session, name="A", short_name="A")
+    with pytest.raises(AppError) as exc:
+        await teams_service.update_team(session, created.team.id, name="   ")
+    assert exc.value.code == "VALIDATION_ERROR"
+
+
+async def test_update_team_is_audited(session: AsyncSession) -> None:
+    admin = User(login="adm-team-upd", password_hash="x", role=UserRole.ADMIN)
+    session.add(admin)
+    await session.flush()
+    created = await teams_service.create_team(session, name="A", short_name="A")
+
+    await teams_service.update_team(session, created.team.id, name="B", actor_id=admin.id)
+
+    log = await session.scalar(
+        select(AuditLog).where(AuditLog.action == "team.update", AuditLog.user_id == admin.id)
+    )
+    assert log is not None and log.entity_id == created.team.id
+    assert log.diff["name"] == "B"
+
+
+async def test_update_team_rejects_empty_short_name(session: AsyncSession) -> None:
+    created = await teams_service.create_team(session, name="A", short_name="A")
+    with pytest.raises(AppError) as exc:
+        await teams_service.update_team(session, created.team.id, short_name="  ")
+    assert exc.value.code == "VALIDATION_ERROR"

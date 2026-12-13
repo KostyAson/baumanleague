@@ -14,9 +14,9 @@ from app.models import SquadApplication
 from app.models.enums import ApplicationStatus, ApplicationType, JoinedVia, LeftVia
 from app.services.applications import get_application
 from app.services.audit import log_action
+from app.services.players import create_player
 from app.services.squads import (
     add_player_to_team,
-    create_player,
     get_active_membership,
     lock_team,
     transfer_player,
@@ -51,7 +51,7 @@ async def _execute(
     await lock_team(session, application.team_id)
 
     if application.type == ApplicationType.NEW_PLAYER:
-        player = await create_player(
+        created = await create_player(
             session,
             last_name=application.new_last_name or "",
             first_name=application.new_first_name or "",
@@ -59,7 +59,9 @@ async def _execute(
             birth_date=application.new_birth_date,
             photo_url=application.new_photo_url,
             is_legionnaire=application.new_is_legionnaire,
+            actor_id=actor_id,
         )
+        player = created.player
         application.player_id = player.id
         await add_player_to_team(
             session,
