@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     media_dir: Path = Path("media")
     private_dir: Path = Path("private")
 
+    # Лимиты загружаемых файлов (ТЗ, 6.9, 6.10)
+    image_max_bytes: int = 5 * 1024 * 1024  # изображения: логотип, фото команды и игрока
+    document_max_bytes: int = 10 * 1024 * 1024  # документы заявок
+    max_application_documents: int = 5  # документов на одну заявку
+
     cors_origins: list[str] = ["http://localhost:5173"]
     debug: bool = False
 

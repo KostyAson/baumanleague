@@ -99,8 +99,13 @@ async def compute_stats(
     player_id: int | None = None,
     season_id: int | None = None,
     tournament_id: int | None = None,
+    team_id: int | None = None,
 ) -> dict[tuple[int, int], PlayerStats]:
-    """Статистика в разрезе (игрок, турнир). `player_id` ограничивает расчёт одним игроком."""
+    """Статистика в разрезе (игрок, турнир).
+
+    `player_id` ограничивает расчёт одним игроком, `team_id` — игроками одной команды (нужно
+    для статистики команды в турнире, задача 2.13).
+    """
     matches = {
         row.id: row for row in await session.execute(_eligible_matches(season_id, tournament_id))
     }
@@ -124,6 +129,7 @@ async def compute_stats(
         MatchLineup.player_id,
         player_id,
     )
+    lineups = _only(lineups, MatchLineup.team_id, team_id)
     for row in await session.execute(lineups):
         item = get(row.player_id, row.match_id)
         item.games += 1
@@ -140,6 +146,7 @@ async def compute_stats(
         MatchEvent.player_id,
         player_id,
     )
+    goals = _only(goals, MatchEvent.team_id, team_id)
     for match_id, pid, count in await session.execute(goals):
         get(pid, match_id).goals += count
 
@@ -155,6 +162,7 @@ async def compute_stats(
         MatchEvent.player_id,
         player_id,
     )
+    cards = _only(cards, MatchEvent.team_id, team_id)
     for match_id, pid, yellow, red in await session.execute(cards):
         item = get(pid, match_id)
         item.yellow_cards += yellow
@@ -171,12 +179,18 @@ async def compute_stats(
         MatchEvent.assist_player_id,
         player_id,
     )
+    assists = _only(assists, MatchEvent.team_id, team_id)
     for match_id, pid, count in await session.execute(assists):
         get(pid, match_id).assists += count
 
     for match in matches.values():
-        if match.mvp_player_id is not None and player_id in (None, match.mvp_player_id):
-            get(match.mvp_player_id, match.id).mvp += 1
+        mvp = match.mvp_player_id
+        if mvp is None or (player_id is not None and player_id != mvp):
+            continue
+        # При фильтре по команде MVP учитывается, только если он из состава этой команды
+        if team_id is not None and (mvp, match.tournament_id) not in stats:
+            continue
+        get(mvp, match.id).mvp += 1
     return stats
 
 
