@@ -1,6 +1,10 @@
 # Бауманская футбольная лига
 
-Сайт студенческой футбольной лиги МГТУ им. Н. Э. Баумана. Техническое задание — [`tz.md`](tz.md).
+Сайт студенческой футбольной лиги МГТУ им. Н. Э. Баумана.
+
+- Техническое задание — [`docs/TZ.md`](docs/TZ.md)
+- План работ — [`docs/plan.md`](docs/plan.md)
+- Что уже реализовано — [`docs/implemented.md`](docs/implemented.md)
 
 - `backend/` — REST API (FastAPI, SQLAlchemy 2.0 async, PostgreSQL, Alembic)
 - `frontend/` — будет на этапе 6
