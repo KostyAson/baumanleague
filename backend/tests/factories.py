@@ -7,15 +7,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
 from app.models import (
+    AwardType,
     Division,
     Match,
     Player,
+    PlayerAward,
     Season,
     SquadMembership,
     Team,
     Tournament,
     TournamentTeam,
     User,
+    Venue,
 )
 from app.models.enums import (
     JoinedVia,
@@ -198,3 +201,40 @@ async def make_window(session: AsyncSession, season: Season, starts_on: date, en
     session.add(window)
     await session.flush()
     return window
+
+
+async def make_venue(
+    session: AsyncSession, *, name: str | None = None, address: str | None = None
+) -> Venue:
+    venue = Venue(name=name or f"Площадка {_n()}", address=address)
+    session.add(venue)
+    await session.flush()
+    return venue
+
+
+async def make_award_type(session: AsyncSession, *, name: str | None = None) -> AwardType:
+    award_type = AwardType(name=name or f"Награда {_n()}")
+    session.add(award_type)
+    await session.flush()
+    return award_type
+
+
+async def make_player_award(
+    session: AsyncSession,
+    award_type: AwardType,
+    season: Season,
+    player: Player,
+    *,
+    tournament: Tournament | None = None,
+    team: Team | None = None,
+) -> PlayerAward:
+    award = PlayerAward(
+        award_type_id=award_type.id,
+        season_id=season.id,
+        tournament_id=tournament.id if tournament else None,
+        player_id=player.id,
+        team_id=team.id if team else None,
+    )
+    session.add(award)
+    await session.flush()
+    return award

@@ -7,12 +7,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, NotFoundError
-from app.models import Season, SquadMembership
-from app.models.enums import JoinedVia, LeftVia, SeasonHalf
+from app.models import AuditLog, Season, SquadMembership, TransferWindow, User
+from app.models.enums import JoinedVia, LeftVia, SeasonHalf, UserRole
 from app.services import seasons as seasons_service
 from app.services import squads
 from app.services.seasons import get_current_season, get_previous_season, open_season
-from tests.factories import make_membership, make_player, make_season, make_team, make_window
+from tests.factories import (
+    make_membership,
+    make_player,
+    make_season,
+    make_team,
+    make_tournament,
+    make_window,
+)
 
 
 @pytest.fixture
@@ -142,3 +149,261 @@ async def test_transfer_window_rules(session: AsyncSession, spring: Season) -> N
         with pytest.raises(AppError) as exc:
             await check(session, spring, closed)
         assert exc.value.code == "TRANSFER_WINDOW_CLOSED"
+
+
+# --- CRUD сезонов и трансферных окон (ТЗ, 2.1) ------------------------------------------------
+
+
+async def test_create_season_builds_default_names(session: AsyncSession) -> None:
+    spring = await seasons_service.create_season(
+        session,
+        year=2030,
+        half=SeasonHalf.SPRING,
+        start_date=date(2030, 2, 1),
+        end_date=date(2030, 6, 30),
+    )
+    autumn = await seasons_service.create_season(
+        session,
+        year=2030,
+        half=SeasonHalf.AUTUMN,
+        start_date=date(2030, 9, 1),
+        end_date=date(2030, 12, 31),
+    )
+    assert spring.name == "Весна 2030"
+    assert autumn.name == "Осень 2030"
+
+
+async def test_create_season_with_explicit_name(session: AsyncSession) -> None:
+    season = await seasons_service.create_season(
+        session,
+        year=2031,
+        half=SeasonHalf.SPRING,
+        start_date=date(2031, 2, 1),
+        end_date=date(2031, 6, 30),
+        name="Особый сезон",
+    )
+    assert season.name == "Особый сезон"
+
+
+async def test_create_season_duplicate_and_bad_dates(session: AsyncSession) -> None:
+    await seasons_service.create_season(
+        session,
+        year=2032,
+        half=SeasonHalf.SPRING,
+        start_date=date(2032, 2, 1),
+        end_date=date(2032, 6, 30),
+    )
+    with pytest.raises(AppError) as exc:
+        await seasons_service.create_season(
+            session,
+            year=2032,
+            half=SeasonHalf.SPRING,
+            start_date=date(2032, 2, 1),
+            end_date=date(2032, 6, 30),
+        )
+    assert exc.value.code == "SEASON_EXISTS"
+    with pytest.raises(AppError) as exc:
+        await seasons_service.create_season(
+            session,
+            year=2033,
+            half=SeasonHalf.SPRING,
+            start_date=date(2033, 6, 1),
+            end_date=date(2033, 2, 1),
+        )
+    assert exc.value.code == "VALIDATION_ERROR"
+
+
+async def test_update_season(session: AsyncSession) -> None:
+    season = await seasons_service.create_season(
+        session,
+        year=2034,
+        half=SeasonHalf.SPRING,
+        start_date=date(2034, 2, 1),
+        end_date=date(2034, 6, 30),
+    )
+    updated = await seasons_service.update_season(
+        session,
+        season.id,
+        name="Другое имя",
+        start_date=date(2034, 3, 1),
+        end_date=date(2034, 7, 31),
+    )
+    assert (updated.name, updated.start_date, updated.end_date) == (
+        "Другое имя",
+        date(2034, 3, 1),
+        date(2034, 7, 31),
+    )
+    # смена года и половины пересобирает имя по умолчанию
+    regenerated = await seasons_service.update_season(
+        session, season.id, year=2035, half=SeasonHalf.AUTUMN
+    )
+    assert (regenerated.year, regenerated.half, regenerated.name) == (
+        2035,
+        SeasonHalf.AUTUMN,
+        "Осень 2035",
+    )
+
+
+async def test_update_season_conflicts(session: AsyncSession) -> None:
+    spring = await seasons_service.create_season(
+        session,
+        year=2036,
+        half=SeasonHalf.SPRING,
+        start_date=date(2036, 2, 1),
+        end_date=date(2036, 6, 30),
+    )
+    await seasons_service.create_season(
+        session,
+        year=2036,
+        half=SeasonHalf.AUTUMN,
+        start_date=date(2036, 9, 1),
+        end_date=date(2036, 12, 31),
+    )
+    with pytest.raises(AppError) as exc:
+        await seasons_service.update_season(session, spring.id, half=SeasonHalf.AUTUMN)
+    assert exc.value.code == "SEASON_EXISTS"
+    with pytest.raises(NotFoundError):
+        await seasons_service.update_season(session, -1, name="X")
+
+
+async def test_delete_empty_season(session: AsyncSession) -> None:
+    season = await seasons_service.create_season(
+        session,
+        year=2037,
+        half=SeasonHalf.SPRING,
+        start_date=date(2037, 2, 1),
+        end_date=date(2037, 6, 30),
+    )
+    await seasons_service.delete_season(session, season.id)
+    assert await session.get(Season, season.id) is None
+    with pytest.raises(NotFoundError):
+        await seasons_service.delete_season(session, -1)
+
+
+async def test_delete_season_with_tournament(session: AsyncSession) -> None:
+    season = await make_season(session, year=2038)
+    await make_tournament(session, season)
+    with pytest.raises(AppError) as exc:
+        await seasons_service.delete_season(session, season.id)
+    assert exc.value.code == "SEASON_NOT_EMPTY"
+
+
+async def test_delete_season_with_window_only(session: AsyncSession) -> None:
+    season = await make_season(session, year=2039)
+    await make_window(session, season, season.start_date, season.start_date)
+    with pytest.raises(AppError) as exc:
+        await seasons_service.delete_season(session, season.id)
+    assert exc.value.code == "SEASON_NOT_EMPTY"
+
+
+async def test_transfer_window_crud(session: AsyncSession) -> None:
+    season = await make_season(session, year=2040)
+    window = await seasons_service.create_transfer_window(
+        session, season.id, starts_on=date(2040, 2, 5), ends_on=date(2040, 2, 20)
+    )
+    assert (window.starts_on, window.ends_on) == (date(2040, 2, 5), date(2040, 2, 20))
+
+    updated = await seasons_service.update_transfer_window(
+        session, window.id, ends_on=date(2040, 2, 25)
+    )
+    assert updated.ends_on == date(2040, 2, 25)
+
+    await seasons_service.delete_transfer_window(session, window.id)
+    assert await session.get(TransferWindow, window.id) is None
+
+
+async def test_transfer_window_must_be_inside_season(session: AsyncSession) -> None:
+    season = await make_season(
+        session, year=2041, start_date=date(2041, 2, 1), end_date=date(2041, 6, 30)
+    )
+    for starts_on, ends_on in (
+        (date(2041, 1, 1), date(2041, 2, 10)),
+        (date(2041, 6, 1), date(2041, 7, 1)),
+    ):
+        with pytest.raises(AppError) as exc:
+            await seasons_service.create_transfer_window(
+                session, season.id, starts_on=starts_on, ends_on=ends_on
+            )
+        assert exc.value.code == "WINDOW_OUTSIDE_SEASON"
+
+
+async def test_transfer_window_dates_order(session: AsyncSession) -> None:
+    season = await make_season(
+        session, year=2042, start_date=date(2042, 2, 1), end_date=date(2042, 6, 30)
+    )
+    with pytest.raises(AppError) as exc:
+        await seasons_service.create_transfer_window(
+            session, season.id, starts_on=date(2042, 3, 10), ends_on=date(2042, 3, 1)
+        )
+    assert exc.value.code == "VALIDATION_ERROR"
+
+
+async def test_transfer_windows_do_not_overlap(session: AsyncSession) -> None:
+    season = await make_season(
+        session, year=2043, start_date=date(2043, 2, 1), end_date=date(2043, 6, 30)
+    )
+    await seasons_service.create_transfer_window(
+        session, season.id, starts_on=date(2043, 2, 1), ends_on=date(2043, 2, 28)
+    )
+    for starts_on in (date(2043, 2, 20), date(2043, 2, 28)):
+        with pytest.raises(AppError) as exc:
+            await seasons_service.create_transfer_window(
+                session, season.id, starts_on=starts_on, ends_on=date(2043, 3, 10)
+            )
+        assert exc.value.code == "WINDOWS_OVERLAP"
+
+    second = await seasons_service.create_transfer_window(
+        session, season.id, starts_on=date(2043, 3, 1), ends_on=date(2043, 3, 10)
+    )
+    with pytest.raises(AppError) as exc:
+        await seasons_service.update_transfer_window(
+            session, second.id, starts_on=date(2043, 2, 15)
+        )
+    assert exc.value.code == "WINDOWS_OVERLAP"
+
+
+async def test_transfer_window_not_found(session: AsyncSession) -> None:
+    with pytest.raises(NotFoundError):
+        await seasons_service.update_transfer_window(session, -1, ends_on=date(2044, 1, 1))
+    with pytest.raises(NotFoundError):
+        await seasons_service.delete_transfer_window(session, -1)
+
+
+async def test_season_and_window_actions_are_audited(session: AsyncSession) -> None:
+    admin = User(login="adm-season", password_hash="x", role=UserRole.ADMIN)
+    session.add(admin)
+    await session.flush()
+
+    season = await seasons_service.create_season(
+        session,
+        year=2045,
+        half=SeasonHalf.SPRING,
+        start_date=date(2045, 2, 1),
+        end_date=date(2045, 6, 30),
+        actor_id=admin.id,
+    )
+    await seasons_service.update_season(session, season.id, name="X", actor_id=admin.id)
+    window = await seasons_service.create_transfer_window(
+        session,
+        season.id,
+        starts_on=date(2045, 2, 2),
+        ends_on=date(2045, 2, 10),
+        actor_id=admin.id,
+    )
+    await seasons_service.update_transfer_window(
+        session, window.id, ends_on=date(2045, 2, 11), actor_id=admin.id
+    )
+    await seasons_service.delete_transfer_window(session, window.id, actor_id=admin.id)
+    await seasons_service.delete_season(session, season.id, actor_id=admin.id)
+
+    actions = set(
+        await session.scalars(select(AuditLog.action).where(AuditLog.user_id == admin.id))
+    )
+    assert {
+        "season.create",
+        "season.update",
+        "season.delete",
+        "transfer_window.create",
+        "transfer_window.update",
+        "transfer_window.delete",
+    } <= actions
