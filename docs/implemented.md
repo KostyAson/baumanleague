@@ -24,8 +24,9 @@
 - `app/core/errors.py`: `AppError`, `NotFoundError`, `PermissionDeniedError`, `ConflictError`. `register_error_handlers` регистрирует обработчики для `AppError` (свой статус), `RequestValidationError` (422 `VALIDATION_ERROR` со списком `fields`), `StarletteHTTPException` (код по статусу: `NOT_FOUND`, `UNAUTHORIZED`, `FORBIDDEN`, `METHOD_NOT_ALLOWED`, иначе `HTTP_<код>` с сохранением заголовков) и `IntegrityError` (409; известные ограничения БД переводятся в коды ТЗ, остальные — `CONFLICT`). Любой ответ об ошибке — `{"detail": {"code", "message"}}` (ТЗ, раздел 10).
 - `app/core/security.py`: bcrypt, генерация пароля через `secrets` (14 символов: строчные, заглавные, цифры), создание и проверка JWT access/refresh с полем `ver` (версия токенов пользователя).
 - `app/main.py`: фабрика приложения, CORS, обработчик ошибок, префикс `/api/v1`, раздача `/media` (папка `private` наружу не раздаётся).
-- `app/api/health.py`: `GET /api/v1/health`, `GET /api/v1/health/db`.
-- `README.md`: установка PostgreSQL, venv, `.env`, миграции, запуск, тесты. Ссылки на `docs/TZ.md`, `docs/plan.md`, `docs/implemented.md`.
+- `app/api/deps.py`: `SessionDep = Annotated[AsyncSession, Depends(get_session)]`. Соглашение: эндпоинт, меняющий данные, сам вызывает `await session.commit()` после сервиса (сервисы делают только `flush`). Явный `commit` выбран вместо `commit` в зависимости с `yield`. Соглашение записано в `README.md` (раздел «Структура backend»).
+- `app/api/health.py`: `GET /api/v1/health`, `GET /api/v1/health/db` (через `SessionDep`).
+- `README.md`: установка PostgreSQL, venv, `.env`, миграции, запуск, тесты. Ссылки на `docs/TZ.md`, `docs/plan.md`, `docs/implemented.md`. Раздел «Соглашения кода»: транзакции, ошибки, аудит.
 
 ### Модели и миграция (раздел 9)
 Все таблицы раздела 9 описаны в `app/models/`, у всех есть `created_at` и `updated_at`. Перечисления хранятся строками с CHECK-ограничением (`str_enum`).

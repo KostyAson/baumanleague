@@ -14,7 +14,7 @@ BaumanLeague/
     │   ├── models/       таблицы БД (SQLAlchemy)
     │   ├── services/     бизнес-логика
     │   ├── schemas/      Pydantic-схемы для API (пока пусто)
-    │   └── api/          HTTP-эндпоинты (пока только /health)
+    │   └── api/          HTTP-эндпоинты (health.py) и зависимости (deps.py)
     ├── migrations/       миграции Alembic (схема БД)
     ├── scripts/          консольные утилиты (create_admin.py)
     ├── tests/            pytest
@@ -264,7 +264,7 @@ transfer:  awaiting_consent ──прежняя команда согласна
 ```
 POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
   │
-  ├─ get_session()          → открыта сессия БД
+  ├─ SessionDep (deps.py)   → открыта сессия БД
   ├─ CurrentUser            → токен декодирован, ver сверен, роль = captain, team_id = 7
   │
   ├─ squads.release_player(session, 42, actor_id=user.id, team_id=7)
@@ -279,7 +279,9 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
   └─ ответ 200 (или {"detail": {"code": ..., "message": ...}} при ошибке)
 ```
 
-Сейчас из этой цепочки готова середина. Слой `api/` с зависимостями `CurrentUser` и `require_role` появится на этапе 4.
+Сейчас из этой цепочки готова середина. `SessionDep` уже есть в `app/api/deps.py`; зависимости `CurrentUser` и `require_role` появятся на этапе 4.
+
+Про транзакции: сервис не завершает транзакцию, это делает эндпоинт — строкой `await session.commit()` после вызова сервиса. Клиент не должен получить `200` раньше фиксации, поэтому `commit` написан явно, а не спрятан в зависимость с `yield`.
 
 ## 7. Безопасность: как задуманы токены
 
@@ -313,7 +315,7 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 
 Как устроен `conftest.py`:
 - Фикстура `engine` один раз за прогон пересоздаёт схему тестовой БД (`bauman_league_test`) прямо из моделей (`create_all`), а не через миграции. Поэтому отдельная проверка `alembic check` тоже важна.
-- Фикстура `session` открывает внешнюю транзакцию и откатывает её после теста. Каждый тест начинает с чистой базы, и прогон быстрый: 167 тестов примерно за 9 секунд.
+- Фикстура `session` открывает внешнюю транзакцию и откатывает её после теста. Каждый тест начинает с чистой базы, и прогон быстрый: 184 теста примерно за 9 секунд.
 - Фикстура `client` — HTTP-клиент к приложению. Сейчас она работает с рабочей БД, а не с тестовой: подмена `get_session` ещё не сделана (задача 3.1 плана).
 
 ## 10. Скрипты, настройки, запуск
