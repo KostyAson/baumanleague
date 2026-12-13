@@ -175,6 +175,7 @@ squads.py ──► audit, legionnaires, players, seasons
 applications.py ──► squads, players, legionnaires, seasons, audit
 application_decisions.py ──► applications, players, squads, audit
 teams.py ──► core.security, audit
+schedule.py ──► tournaments, catalog, audit
 
 standings.py   — только модели (расчёт таблицы)
 stats.py       — только модели (расчёт статистики)
@@ -275,6 +276,11 @@ transfer:  awaiting_consent ──прежняя команда согласна
 
 Сохранение плана в БД и продвижение победителя ещё не написаны (задачи 2.8 и 2.9 плана).
 
+**`schedule.py` — расписание лиги (3.7).**
+- `round_robin()` — чистая функция: круговое расписание методом кругов. При нечётном числе команд добавляется фиктивная команда (её пара — выходной). Хозяева чередуются, во втором круге команды меняются местами.
+- `generate_league_schedule()` — только для лиги (`NOT_A_LEAGUE`): берёт команды турнира и `rounds_count`, создаёт матчи `scheduled`. Если расписание уже есть — `SCHEDULE_EXISTS`; `replace=True` пересоздаёт, пока не сыгран ни один матч. Без `start_at` матчи создаются без даты.
+- `update_match()`, `postpone_match()`, `cancel_match()` — правка админом; закрытый протокол → `PROTOCOL_CLOSED`.
+
 ## 6. Как пройдёт запрос, когда появится API
 
 Пример: капитан исключает игрока.
@@ -329,7 +335,7 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 | `factories.py` | Быстрое создание тестовых данных: `make_season`, `make_team`, `make_player`, `make_membership`, `make_match`… Делают `flush`, но не `commit`. |
 | `helpers.py` | `expect_integrity_error` — проверить, что БД отвергла запись из-за ограничения. |
 | `test_db_*.py` | Проверяют сами ограничения БД: членства не пересекаются, один вратарь и т.д. |
-| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_catalog.py`). |
+| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_catalog.py`). |
 
 Как устроен `conftest.py`:
 - Фикстура `engine` один раз за прогон пересоздаёт схему тестовой БД (`bauman_league_test`) прямо из моделей (`create_all`), а не через миграции. Поэтому отдельная проверка `alembic check` тоже важна.
