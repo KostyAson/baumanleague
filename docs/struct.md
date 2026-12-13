@@ -181,7 +181,8 @@ bracket.py ──► schedule, seasons, standings, tournaments, audit (и чис
 supercup.py ──► bracket, seasons, standings, tournaments, audit
 tournament_status.py ──► bracket, standings, tournaments, audit
 protocol.py ──► schedule (get_match), bracket, supercup, tournament_status, audit
-history.py ──► catalog, players, seasons, tournaments, audit
+history.py ──► catalog, players, seasons, standings, tournaments, audit
+awards.py ──► players, seasons, stats, tournaments (только чтение, расчёт «на лету»)
 queries.py ──► seasons, standings, stats, tournaments (только чтение)
 files.py ──► players, audit (+ Pillow, core.config; файлы в media и private)
 
@@ -313,8 +314,10 @@ transfer:  awaiting_consent ──прежняя команда согласна
 
 **`history.py` — история перемещений, титулы и личные награды (задача 2.12).**
 - `get_player_history()` собирает события из членства: «Заявлен в команду» (первое появление), «Переход: X → Y» (X — из ссылки на прежнее членство), «Покинул команду» (исключение) и «Вернулся в лигу». Перенос в новый сезон и завершение сезона событиями не показываются, вторая половина перехода — тоже. Текст формирует фронтенд, сервис отдаёт тип события и команды (по датам от старых к новым).
-- `get_player_titles()` — турниры, где победила команда игрока, и он выходил за неё на поле (`match_lineup`); `get_team_trophies()` — трофеи команды.
-- CRUD личных наград `player_award` для админа и выборки по игроку и по сезону.
+- `get_player_titles()` — призовые места команды игрока, за которую он выходил на поле (`match_lineup`): в лигах 1–3 места по таблице (`Trophy.place`), в кубке и суперкубке — только победа; `get_team_trophies()` — те же призовые места команды.
+- CRUD личных наград `player_award` для админа и выборки по игроку и по сезону (ручные награды).
+
+**`awards.py` — автоматические личные награды «на лету» (раздел 7, задача 2.18).** Награды не хранятся в БД: `get_tournament_awards()`, `get_season_awards()`, `get_player_awards()` считают три категории (лучший бомбардир, лучший ассистент, лучший по «гол+пас») по завершённым лигам и кубку из `compute_stats` + `rank_players`. При равном показателе выше игрок с меньшим числом игр; при нулевом показателе награды нет. Возвращается `AutoAward` (турнир, сезон, игрок, команда, категория, значение, игры); текст формирует фронтенд.
 
 **`queries.py` — выборки для публичных страниц (задача 2.13).** Только чтение: матчи с фильтрами (сезон, турнир, тур, команда, даты, статус) и пагинацией, ближайшие и последние матчи команды, последние матчи игрока, заявка команды на сезон (для текущего — активные, для прошлого — все), текущий дивизион команды, текущая команда игрока или «свободный агент», капитанство игрока, статистика команды в турнире (строка таблицы и лидеры команды) и свободные агенты. Для статистики команды в `stats.py` добавлен фильтр `team_id`.
 
@@ -374,7 +377,7 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 | `factories.py` | Быстрое создание тестовых данных: `make_season`, `make_team`, `make_player`, `make_membership`, `make_match`… Делают `flush`, но не `commit`. |
 | `helpers.py` | `expect_integrity_error` — проверить, что БД отвергла запись из-за ограничения. |
 | `test_db_*.py` | Проверяют сами ограничения БД: членства не пересекаются, один вратарь и т.д. |
-| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_protocol_service.py`, `test_catalog.py`, `test_history.py`, `test_queries.py`, `test_files.py`). Отдельно: `test_bracket.py`/`test_bracket_plan.py` — чистая логика сетки, `test_bracket_db.py` — сетка в БД, `test_bracket_advance.py` — продвижение победителя, `test_supercup.py`, `test_tournament_status.py`, `test_season_flow.py` — сквозной сценарий сезона. |
+| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_protocol_service.py`, `test_catalog.py`, `test_history.py`, `test_queries.py`, `test_files.py`). Отдельно: `test_bracket.py`/`test_bracket_plan.py` — чистая логика сетки, `test_bracket_db.py` — сетка в БД, `test_bracket_advance.py` — продвижение победителя, `test_supercup.py`, `test_tournament_status.py`, `test_awards.py` — автоматические награды, `test_season_flow.py` — сквозной сценарий сезона. |
 
 Как устроен `conftest.py`:
 - Фикстура `engine` один раз за прогон пересоздаёт схему тестовой БД (`bauman_league_test`) прямо из моделей (`create_all`), а не через миграции. Поэтому отдельная проверка `alembic check` тоже важна.

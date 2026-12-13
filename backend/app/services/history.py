@@ -1,13 +1,15 @@
 """История перемещений и титулы игрока, личные награды и трофеи команды (ТЗ, разделы 6.6, 7).
 
-История строится из членства игрока (`squad_membership`), титулы — из побед команды в турнирах,
-где игрок выходил на поле (`match_lineup`), трофеи команды — из `tournament.winner_team_id`.
-Личные награды (`player_award`) ведёт админ.
+История строится из членства игрока (`squad_membership`). Титулы — призовые места команды, за
+которую игрок выходил на поле (`match_lineup`): в лигах 1-е, 2-е и 3-е места по таблице, в кубке и
+суперкубке — только победа. Трофеи команды — те же призовые места. Личные награды двух видов:
+вычисляемые «на лету» (см. `services/awards.py`) и ручные (`player_award`, ведёт админ).
 
 Сервисы делают flush, но не commit: транзакцией управляет вызывающий код. Изменения наград
 пишутся в аудит. Текст события формирует фронтенд, сервис отдаёт тип события и команды.
 """
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -24,12 +26,14 @@ from app.models import (
     SquadMembership,
     Team,
     Tournament,
+    TournamentTeam,
 )
-from app.models.enums import JoinedVia, LeftVia, TournamentType
+from app.models.enums import JoinedVia, LeftVia, TournamentStatus, TournamentType
 from app.services.audit import log_action
 from app.services.catalog import get_award_type
 from app.services.players import get_player
 from app.services.seasons import get_season
+from app.services.standings import get_standings
 from app.services.tournaments import get_tournament
 
 # Отличает «аргумент не передан» от «передан None» при правке награды (снятие турнира/команды).
@@ -62,7 +66,10 @@ class HistoryEvent:
 
 @dataclass(frozen=True)
 class Trophy:
-    """Победа команды в турнире (титул игрока или трофей команды)."""
+    """Победа или призовое место команды в турнире (титул игрока или трофей команды).
+
+    `place`: 1 — победитель, 2 — серебро, 3 — бронза. Текст формирует фронтенд.
+    """
 
     tournament_id: int
     name: str
@@ -71,6 +78,7 @@ class Trophy:
     season_name: str
     team_id: int
     team_name: str
+    place: int
 
 
 def _team_info(team: Team | None) -> HistoryTeam | None:
@@ -142,62 +150,119 @@ async def get_player_history(session: AsyncSession, player_id: int) -> list[Hist
     return events
 
 
+# Призовые места (ТЗ, 7): в лигах награждаются 1-е, 2-е и 3-е места. В кубке и суперкубке — только 1-е.
+MAX_PLACED = 3
+
+
+def _trophy(tournament: Tournament, season: Season, team: Team, place: int) -> Trophy:
+    return Trophy(
+        tournament.id,
+        tournament.name,
+        tournament.type,
+        season.id,
+        season.name,
+        team.id,
+        team.name,
+        place,
+    )
+
+
+async def _league_places(session: AsyncSession, tournament_id: int) -> dict[int, int]:
+    """Места команд лиги (1..3) по таблице (ТЗ, 3.3). Пусто, если призовых мест нет."""
+    rows = await get_standings(session, tournament_id)
+    return {row.team_id: row.position for row in rows if row.position <= MAX_PLACED}
+
+
 async def get_player_titles(session: AsyncSession, player_id: int) -> list[Trophy]:
-    """Титулы игрока: турниры, где победила команда, за которую он выходил на поле (ТЗ, 7)."""
-    won_tournaments = (
-        select(Tournament.id)
-        .join(Match, Match.tournament_id == Tournament.id)
-        .join(MatchLineup, MatchLineup.match_id == Match.id)
-        .where(
-            MatchLineup.player_id == player_id,
-            MatchLineup.team_id == Tournament.winner_team_id,
-        )
-        .distinct()
-    )
-    rows = await session.execute(
-        select(Tournament, Season, Team)
-        .join(Season, Season.id == Tournament.season_id)
-        .join(Team, Team.id == Tournament.winner_team_id)
-        .where(Tournament.id.in_(won_tournaments))
-        .order_by(Season.start_date, Tournament.id)
-    )
-    return [
-        Trophy(
-            tournament.id,
-            tournament.name,
-            tournament.type,
-            season.id,
-            season.name,
-            team.id,
-            team.name,
-        )
-        for tournament, season, team in rows
-    ]
+    """Титулы игрока: призовые места команды, за которую он выходил на поле (ТЗ, 7).
 
+    В лигах учитываются 1-е, 2-е и 3-е места по таблице, в кубке и суперкубке — только победа.
+    Титул получает игрок, сыгравший хотя бы один матч турнира за призовую команду.
+    """
+    appearances = list(
+        await session.execute(
+            select(Match.tournament_id, MatchLineup.team_id)
+            .select_from(MatchLineup)
+            .join(Match, Match.id == MatchLineup.match_id)
+            .where(MatchLineup.player_id == player_id)
+            .distinct()
+        )
+    )
+    if not appearances:
+        return []
+    played: dict[int, set[int]] = defaultdict(set)
+    for tournament_id, team_id in appearances:
+        played[tournament_id].add(team_id)
 
-async def get_team_trophies(session: AsyncSession, team_id: int) -> list[Trophy]:
-    """Трофеи команды: турниры, где `winner_team_id` — эта команда (ТЗ, 7)."""
-    team = await session.get(Team, team_id)
-    if team is None:
-        raise NotFoundError("Команда не найдена", code="TEAM_NOT_FOUND")
     rows = await session.execute(
         select(Tournament, Season)
         .join(Season, Season.id == Tournament.season_id)
-        .where(Tournament.winner_team_id == team_id)
+        .where(Tournament.id.in_(played), Tournament.status == TournamentStatus.FINISHED)
         .order_by(Season.start_date, Tournament.id)
     )
-    return [
-        Trophy(
-            tournament.id,
-            tournament.name,
-            tournament.type,
-            season.id,
-            season.name,
-            team.id,
-            team.name,
+    team_ids = {team_id for _, team_id in appearances}
+    teams = {
+        team.id: team for team in await session.scalars(select(Team).where(Team.id.in_(team_ids)))
+    }
+
+    titles: list[Trophy] = []
+    for tournament, season in rows:
+        placed: list[tuple[int, int]]
+        if tournament.type == TournamentType.LEAGUE:
+            places = await _league_places(session, tournament.id)
+            placed = [(places[team_id], team_id) for team_id in played[tournament.id] if team_id in places]
+        elif tournament.winner_team_id in played[tournament.id]:
+            placed = [(1, tournament.winner_team_id)]
+        else:
+            placed = []
+        for place, team_id in sorted(placed):
+            team = teams.get(team_id)
+            if team is not None:
+                titles.append(_trophy(tournament, season, team, place))
+    return titles
+
+
+async def get_team_trophies(session: AsyncSession, team_id: int) -> list[Trophy]:
+    """Трофеи команды: призовые места в турнирах (ТЗ, 7).
+
+    В лигах — 1-е, 2-е и 3-е места по таблице, в кубке и суперкубке — только победа.
+    """
+    team = await session.get(Team, team_id)
+    if team is None:
+        raise NotFoundError("Команда не найдена", code="TEAM_NOT_FOUND")
+
+    entries: list[tuple[date, int, int, Trophy]] = []
+
+    leagues = await session.execute(
+        select(Tournament, Season)
+        .join(Season, Season.id == Tournament.season_id)
+        .join(TournamentTeam, TournamentTeam.tournament_id == Tournament.id)
+        .where(
+            Tournament.type == TournamentType.LEAGUE,
+            Tournament.status == TournamentStatus.FINISHED,
+            TournamentTeam.team_id == team_id,
         )
-        for tournament, season in rows
-    ]
+    )
+    for tournament, season in leagues:
+        place = (await _league_places(session, tournament.id)).get(team_id)
+        if place:
+            entries.append(
+                (season.start_date, tournament.id, place, _trophy(tournament, season, team, place))
+            )
+
+    cups = await session.execute(
+        select(Tournament, Season)
+        .join(Season, Season.id == Tournament.season_id)
+        .where(
+            Tournament.type.in_((TournamentType.CUP, TournamentType.SUPERCUP)),
+            Tournament.winner_team_id == team_id,
+        )
+    )
+    for tournament, season in cups:
+        entries.append((season.start_date, tournament.id, 1, _trophy(tournament, season, team, 1)))
+
+    entries.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [trophy for _, _, _, trophy in entries]
 
 
 # --- Личные награды (player_award) -----------------------------------------------------------

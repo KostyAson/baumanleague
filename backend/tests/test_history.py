@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.models import AuditLog, MatchLineup, SquadMembership
-from app.models.enums import JoinedVia, LeftVia, TournamentStatus
+from app.models.enums import JoinedVia, LeftVia, TournamentStatus, TournamentType
 from app.services import history
 from tests.factories import (
     make_award_type,
@@ -149,6 +149,7 @@ async def test_player_titles_only_for_winner_team_he_played(session: AsyncSessio
     titles = await history.get_player_titles(session, player.id)
     assert [t.tournament_id for t in titles] == [tournament.id]
     assert (titles[0].team_id, titles[0].team_name) == (winner.id, winner.name)
+    assert titles[0].place == 1
     assert titles[0].season_name == season.name
 
 
@@ -161,7 +162,7 @@ async def test_player_has_no_title_without_appearing(session: AsyncSession) -> N
     assert await history.get_player_titles(session, player.id) == []
 
 
-async def test_played_for_losing_team_is_not_a_title(session: AsyncSession) -> None:
+async def test_played_for_runner_up_team_gets_silver(session: AsyncSession) -> None:
     winner = await make_team(session)
     other = await make_team(session)
     player = await make_player(session)
@@ -171,7 +172,68 @@ async def test_played_for_losing_team_is_not_a_title(session: AsyncSession) -> N
         MatchLineup(match_id=match.id, player_id=player.id, team_id=other.id, is_goalkeeper=False)
     )
     await session.flush()
-    assert await history.get_player_titles(session, player.id) == []
+
+    titles = await history.get_player_titles(session, player.id)
+    assert [t.tournament_id for t in titles] == [tournament.id]
+    assert (titles[0].team_id, titles[0].place) == (other.id, 2)
+
+
+async def test_third_place_team_gets_bronze(session: AsyncSession) -> None:
+    season = await make_season(session)
+    division = await make_division(session, level=1)
+    first, second, third = [await make_team(session) for _ in range(3)]
+    tournament = await make_tournament(
+        session, season, division=division, teams=[first, second, third]
+    )
+    tournament.status = TournamentStatus.FINISHED
+    tournament.winner_team_id = first.id
+    player = await make_player(session)
+    match = await make_match(session, tournament, second, third, home_score=1, away_score=0)
+    await make_match(session, tournament, first, second, home_score=1, away_score=0)
+    await make_match(session, tournament, first, third, home_score=1, away_score=0)
+    session.add(
+        MatchLineup(match_id=match.id, player_id=player.id, team_id=third.id, is_goalkeeper=False)
+    )
+    await session.flush()
+
+    titles = await history.get_player_titles(session, player.id)
+    assert [(t.team_id, t.place) for t in titles] == [(third.id, 3)]
+
+
+async def test_cup_runner_up_has_no_title(session: AsyncSession) -> None:
+    season = await make_season(session)
+    winner, runner = await make_team(session), await make_team(session)
+    cup = await make_tournament(
+        session, season, type=TournamentType.CUP, teams=[winner, runner]
+    )
+    cup.status = TournamentStatus.FINISHED
+    cup.winner_team_id = winner.id
+    final = await make_match(session, cup, winner, runner, home_score=1, away_score=0)
+    runner_player = await make_player(session)
+    winner_player = await make_player(session)
+    session.add(
+        MatchLineup(
+            match_id=final.id, player_id=runner_player.id, team_id=runner.id, is_goalkeeper=False
+        )
+    )
+    session.add(
+        MatchLineup(
+            match_id=final.id, player_id=winner_player.id, team_id=winner.id, is_goalkeeper=False
+        )
+    )
+    await session.flush()
+
+    # В кубке титул — только у победителя, финалист титула не получает
+    assert await history.get_player_titles(session, runner_player.id) == []
+    titles = await history.get_player_titles(session, winner_player.id)
+    assert [(t.team_id, t.place) for t in titles] == [(winner.id, 1)]
+
+    # Трофей команды — та же победа в кубке; у финалиста трофея нет
+    cup_trophies = await history.get_team_trophies(session, winner.id)
+    assert [(t.tournament_id, t.type, t.place) for t in cup_trophies] == [
+        (cup.id, TournamentType.CUP, 1)
+    ]
+    assert await history.get_team_trophies(session, runner.id) == []
 
 
 async def test_team_trophies(session: AsyncSession) -> None:
@@ -181,7 +243,10 @@ async def test_team_trophies(session: AsyncSession) -> None:
     trophies = await history.get_team_trophies(session, winner.id)
     assert [t.tournament_id for t in trophies] == [tournament.id]
     assert trophies[0].team_name == winner.name
-    assert await history.get_team_trophies(session, other.id) == []
+    assert trophies[0].place == 1
+    # Второе место лиги — тоже трофей (серебро)
+    silver = await history.get_team_trophies(session, other.id)
+    assert [(t.team_id, t.place) for t in silver] == [(other.id, 2)]
 
 
 async def test_team_trophies_unknown_team(session: AsyncSession) -> None:
