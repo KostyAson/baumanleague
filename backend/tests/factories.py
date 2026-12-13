@@ -155,6 +155,7 @@ async def make_match(
     home_score: int | None = None,
     away_score: int | None = None,
     status: MatchStatus | None = None,
+    referee_name: str | None = None,
     **extra,
 ) -> Match:
     """Если счёт указан, матч считается сыгранным и с закрытым протоколом."""
@@ -168,6 +169,7 @@ async def make_match(
         away_score=away_score,
         status=status or (MatchStatus.FINISHED if played else MatchStatus.SCHEDULED),
         protocol_status=ProtocolStatus.CLOSED if played else ProtocolStatus.OPEN,
+        referee_name=referee_name,
         **extra,
     )
     session.add(match)

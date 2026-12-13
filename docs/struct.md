@@ -140,6 +140,7 @@ Venue (площадка)
 - `round` — тур лиги или раунд кубка.
 - `bracket_slot` — позиция в сетке кубка.
 - `home_team_id` и `away_team_id` могут быть пустыми: соперник в кубке ещё неизвестен.
+- `referee_name` — ФИО судьи без аккаунта (для архивных матчей); назначенные судьи с аккаунтом хранятся в `match_referee`.
 - Есть два статуса: `status` — судьба матча (`scheduled`, `postponed`, `finished`, `cancelled`), `protocol_status` — можно ли править протокол (`open`, `closed`).
 
 **Таблицы и статистика не хранятся.** Отдельных таблиц для них нет: они каждый раз считаются из матчей и событий. Так не бывает рассинхронизации, а повторно открытый и исправленный протокол сразу меняет таблицу.
@@ -317,7 +318,7 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 ## 8. Миграции (`migrations/`, `alembic.ini`)
 
 - Схема БД описывается в моделях, а Alembic генерирует по ним миграции.
-- Сейчас одна миграция `…_initial_schema.py` создаёт все таблицы и расширение `btree_gist`.
+- Миграции: `…_initial_schema.py` (все таблицы, расширение `btree_gist`) и `…_match_referee_name_and_schedule_indexes.py` (`match.referee_name` для архивных судей, индексы `match (tournament_id, round)` и `match_lineup (team_id, match_id)`).
 - `env.py` берёт адрес БД из `settings`, а не из `alembic.ini`. Другую базу можно указать так: `alembic -x db_url=... upgrade head`.
 - Рабочий цикл при изменении модели:
   ```

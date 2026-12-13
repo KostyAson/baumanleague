@@ -18,8 +18,8 @@
 
 ### Окружение и конфигурация
 - `backend/pyproject.toml`: все зависимости из раздела 12. В dev-зависимостях pytest, pytest-asyncio, pytest-cov, httpx. В `[tool.pytest.ini_options]` задано `addopts = "--cov=app --cov-report=term-missing"` — `pytest` печатает отчёт о покрытии.
-- `backend/.env.example`: БД, тестовая БД, JWT, TTL токенов, `MEDIA_DIR`, `PRIVATE_DIR`, `CORS_ORIGINS`, `DEBUG`. Файл `.env` в `.gitignore`.
-- `app/core/config.py`: настройки через pydantic-settings, относительные пути считаются от `backend/`.
+- `backend/.env.example`: БД, тестовая БД, JWT, TTL токенов, `MEDIA_DIR`, `PRIVATE_DIR`, `CORS_ORIGINS`, `TIMEZONE`, `DEBUG`. Файл `.env` в `.gitignore`.
+- `app/core/config.py`: настройки через pydantic-settings, относительные пути считаются от `backend/`. Есть `timezone` (по умолчанию `Europe/Moscow`) — «дата матча» считается по `scheduled_at` в этом поясе.
 - `app/core/db.py`: async engine, `SessionLocal`, зависимость `get_session`, naming convention для ограничений.
 - `app/core/errors.py`: `AppError`, `NotFoundError`, `PermissionDeniedError`, `ConflictError`. `register_error_handlers` регистрирует обработчики для `AppError` (свой статус), `RequestValidationError` (422 `VALIDATION_ERROR` со списком `fields`), `StarletteHTTPException` (код по статусу: `NOT_FOUND`, `UNAUTHORIZED`, `FORBIDDEN`, `METHOD_NOT_ALLOWED`, иначе `HTTP_<код>` с сохранением заголовков) и `IntegrityError` (409; известные ограничения БД переводятся в коды ТЗ, остальные — `CONFLICT`). Любой ответ об ошибке — `{"detail": {"code", "message"}}` (ТЗ, раздел 10).
 - `app/core/security.py`: bcrypt, генерация пароля через `secrets` (14 символов: строчные, заглавные, цифры), создание и проверка JWT access/refresh с полем `ver` (версия токенов пользователя).
@@ -44,7 +44,7 @@
 | `award_type`, `player_award` | `models/award.py` |
 | `user`, `audit_log` | `models/user.py` |
 
-Сверх ТЗ добавлено `user.token_version`: увеличивается при смене или сбросе пароля, чтобы старые refresh-токены переставали действовать.
+Сверх ТЗ добавлено `user.token_version`: увеличивается при смене или сбросе пароля, чтобы старые refresh-токены переставали действовать. Также добавлено `match.referee_name` — ФИО судьи для архивных матчей без аккаунта (ТЗ, вопрос 5).
 
 Все ограничения БД из раздела 9 реализованы:
 - уникальные (year, half) у сезона и (season_id, division_id) у турнира;
@@ -57,9 +57,9 @@
 - уникальные `team.captain_player_id`, `user.team_id`, `user.login`;
 - `team_id` заполнен тогда и только тогда, когда роль `captain`.
 
-Дополнительно: порядок дат, минута события 1–60, ассистент только у голов и не равен автору, неотрицательный счёт, уникальный слот сетки `(tournament_id, round, bracket_slot)`, статусы `awaiting_consent`/`consent_declined` только у `transfer`.
+Дополнительно: порядок дат, минута события 1–60, ассистент только у голов и не равен автору, неотрицательный счёт, уникальный слот сетки `(tournament_id, round, bracket_slot)`, статусы `awaiting_consent`/`consent_declined` только у `transfer`. Индексы для протокола: `match (tournament_id, round)` и `match_lineup (team_id, match_id)`.
 
-Миграция: `migrations/versions/2026_12_12_0411-4265decb53e6_initial_schema.py` (создаёт `btree_gist`). `migrations/env.py` принимает `-x db_url=...`.
+Миграции: `migrations/versions/2026_12_12_0411-4265decb53e6_initial_schema.py` (все таблицы, создаёт `btree_gist`) и `migrations/versions/2026_12_13_2048-e9644721ea6c_match_referee_name_and_schedule_indexes.py` (`match.referee_name`, индексы `match` и `match_lineup`). `migrations/env.py` принимает `-x db_url=...`.
 
 ### Скрипты
 - `scripts/create_admin.py`: создание первого админа. Пароль вводится без эха, берётся из `ADMIN_PASSWORD` или генерируется. Пишется в аудит.

@@ -36,6 +36,8 @@ class Match(TimestampMixin, Base):
         str_enum(TechnicalResult, "technical_result")
     )
     mvp_player_id: Mapped[int | None] = mapped_column(ForeignKey("player.id", ondelete="SET NULL"))
+    # Судья без аккаунта: для архивных матчей (ТЗ, раздел 14, вопрос 5)
+    referee_name: Mapped[str | None] = mapped_column(String(200))
     protocol_status: Mapped[ProtocolStatus] = mapped_column(
         str_enum(ProtocolStatus, "protocol_status"),
         default=ProtocolStatus.OPEN,
@@ -59,6 +61,8 @@ class Match(TimestampMixin, Base):
             unique=True,
             postgresql_where=text("bracket_slot IS NOT NULL"),
         ),
+        # Быстрый поиск матчей турнира по турам (расписание лиги)
+        Index("ix_match_tournament_round", "tournament_id", "round"),
     )
 
 
@@ -92,6 +96,8 @@ class MatchLineup(TimestampMixin, Base):
             unique=True,
             postgresql_where=text("is_goalkeeper"),
         ),
+        # Составы команды: поиск по команде и матчу
+        Index("ix_match_lineup_team_match", "team_id", "match_id"),
     )
 
 

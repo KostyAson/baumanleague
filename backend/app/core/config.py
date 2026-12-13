@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173"]
     debug: bool = False
 
+    # Часовой пояс для дат матчей: «дата матча» = дата scheduled_at в этом поясе (ТЗ, 3.7)
+    timezone: str = "Europe/Moscow"
+
     api_prefix: str = "/api/v1"
 
     @property
