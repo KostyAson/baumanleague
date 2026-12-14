@@ -8,13 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models import MatchEvent, MatchLineup
-from app.models.enums import EventType, LeftVia, MatchStatus, TournamentType
+from app.models.enums import EventType, LeftVia, MatchStatus, TournamentStatus, TournamentType
 from app.services import queries
 from tests.factories import (
+    make_award_type,
     make_division,
     make_match,
     make_membership,
     make_player,
+    make_player_award,
     make_season,
     make_team,
     make_tournament,
@@ -244,4 +246,80 @@ async def test_list_free_agents(session: AsyncSession, world: World) -> None:
     items, total = await queries.list_free_agents(session)
     assert total == 1
     assert [p.id for p in items] == [free.id]
+
+
+async def test_list_seasons_newest_first_with_pagination(session: AsyncSession) -> None:
+    s1 = await make_season(
+        session, year=2024, start_date=date(2024, 2, 1), end_date=date(2024, 6, 30)
+    )
+    s2 = await make_season(
+        session, year=2025, start_date=date(2025, 2, 1), end_date=date(2025, 6, 30)
+    )
+    s3 = await make_season(
+        session, year=2026, start_date=date(2026, 2, 1), end_date=date(2026, 6, 30)
+    )
+
+    items, total = await queries.list_seasons(session)
+    assert total == 3
+    assert [season.id for season in items] == [s3.id, s2.id, s1.id]
+
+    items, total = await queries.list_seasons(session, limit=2, offset=1)
+    assert total == 3
+    assert [season.id for season in items] == [s2.id, s1.id]
+
+
+async def test_get_season_tournaments_with_division_and_winner(session: AsyncSession) -> None:
+    season = await make_season(session, year=2026)
+    division = await make_division(session, level=1)
+    home, away = await make_team(session), await make_team(session)
+    league = await make_tournament(session, season, division=division, teams=[home, away])
+    league.winner_team_id = home.id
+    cup = await make_tournament(session, season, type=TournamentType.CUP, teams=[home, away])
+    await session.flush()
+
+    rows = await queries.get_season_tournaments(session, season.id)
+    assert [row.tournament.id for row in rows] == [league.id, cup.id]
+    assert rows[0].division is not None and rows[0].division.id == division.id
+    assert rows[0].winner is not None and rows[0].winner.id == home.id
+    assert rows[1].division is None and rows[1].winner is None
+
+
+async def test_get_season_awards_overview_merges_auto_and_manual(
+    session: AsyncSession,
+) -> None:
+    season = await make_season(session, year=2026)
+    division = await make_division(session, level=1)
+    home, away = await make_team(session), await make_team(session)
+    league = await make_tournament(session, season, division=division, teams=[home, away])
+    league.status = TournamentStatus.FINISHED
+
+    scorer = await make_player(session)
+    match = await make_match(session, league, home, away, home_score=1, away_score=0)
+    session.add(MatchLineup(match_id=match.id, player_id=scorer.id, team_id=home.id))
+    session.add(
+        MatchEvent(match_id=match.id, team_id=home.id, type=EventType.GOAL, player_id=scorer.id)
+    )
+    await session.flush()
+
+    award_type = await make_award_type(session, name="MVP сезона")
+    manual_player = await make_player(session)
+    await make_player_award(
+        session, award_type, season, manual_player, tournament=league, team=home
+    )
+
+    items = await queries.get_season_awards_overview(session, season.id)
+    assert {item.source for item in items} == {
+        queries.AwardSource.AUTO,
+        queries.AwardSource.MANUAL,
+    }
+    manual = [item for item in items if item.source == queries.AwardSource.MANUAL]
+    assert manual[0].award_type == "MVP сезона"
+    assert manual[0].player.id == manual_player.id
+    assert manual[0].team is not None and manual[0].team.id == home.id
+    assert manual[0].tournament is not None and manual[0].tournament.id == league.id
+    auto = [item for item in items if item.source == queries.AwardSource.AUTO]
+    assert all(item.tournament is not None and item.tournament.id == league.id for item in auto)
+    # Автоматические награды идут раньше ручных в рамках одного турнира
+    assert items[-1].source == queries.AwardSource.MANUAL
+
 

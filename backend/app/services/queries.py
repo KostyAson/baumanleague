@@ -7,6 +7,7 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Date, cast, func, select
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models import (
+    AwardType,
     Division,
     Match,
     MatchLineup,
@@ -25,6 +27,7 @@ from app.models import (
     TournamentTeam,
 )
 from app.models.enums import MatchStatus, TournamentType
+from app.services import awards, history
 from app.services.seasons import get_season
 from app.services.standings import StandingRow, get_standings
 from app.services.stats import PlayerStats, compute_stats, fold, rank_players
@@ -55,6 +58,40 @@ class TeamTournamentStats:
     standing: StandingRow | None
     top_scorers: list[PlayerStatLine]
     top_assists: list[PlayerStatLine]
+
+
+class AwardSource(StrEnum):
+    """Источник личной награды сезона (ТЗ, 5 п. 2, 7)."""
+
+    AUTO = "auto"  # вычисляемая награда (лучший бомбардир и т.п., services/awards.py)
+    MANUAL = "manual"  # ручная награда админа (player_award, services/history.py)
+
+
+@dataclass(frozen=True)
+class SeasonTournament:
+    """Турнир сезона с дивизионом и победителем (для страницы сезона, ТЗ, 5 п. 2)."""
+
+    tournament: Tournament
+    division: Division | None
+    winner: Team | None
+
+
+@dataclass(frozen=True)
+class SeasonAward:
+    """Личная награда сезона: автоматическая или ручная, в одном списке (ТЗ, 5 п. 2, 7).
+
+    У автоматических наград заполнены `category`, `value` и `games`, у ручных — `award_type`
+    (название типа награды). Текст формирует фронтенд.
+    """
+
+    source: AwardSource
+    player: Player
+    team: Team | None
+    tournament: Tournament | None
+    category: str | None = None
+    value: int | None = None
+    games: int | None = None
+    award_type: str | None = None
 
 
 def _match_date():
@@ -299,4 +336,128 @@ async def list_free_agents(
     )
     total = await session.scalar(select(func.count()).select_from(Player).where(*conditions))
     return items, total or 0
+
+
+async def list_seasons(
+    session: AsyncSession, *, limit: int = DEFAULT_LIMIT, offset: int = 0
+) -> tuple[list[Season], int]:
+    """Список сезонов для страницы истории (ТЗ, 5 п. 2): от новых к старым, с пагинацией."""
+    items = list(
+        await session.scalars(
+            select(Season)
+            .order_by(Season.start_date.desc(), Season.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    total = await session.scalar(select(func.count()).select_from(Season))
+    return items, total or 0
+
+
+async def get_season_tournaments(
+    session: AsyncSession, season_id: int
+) -> list[SeasonTournament]:
+    """Турниры сезона с дивизионом (для лиги) и победителем (ТЗ, 5 п. 2). Порядок — по id."""
+    rows = await session.execute(
+        select(Tournament, Division, Team)
+        .select_from(Tournament)
+        .outerjoin(Division, Division.id == Tournament.division_id)
+        .outerjoin(Team, Team.id == Tournament.winner_team_id)
+        .where(Tournament.season_id == season_id)
+        .order_by(Tournament.id)
+    )
+    return [
+        SeasonTournament(tournament, division, winner) for tournament, division, winner in rows
+    ]
+
+
+async def get_season_awards_overview(
+    session: AsyncSession, season_id: int
+) -> list[SeasonAward]:
+    """Личные награды сезона одним списком (ТЗ, 5 п. 2, 7).
+
+    Объединяет автоматические награды (лучший бомбардир, лучший ассистент и лучший по «гол+пас»
+    по завершённым лигам и кубку) и ручные награды админа (`player_award`). В рамках одного
+    турнира автоматические награды идут перед ручными; награды без турнира — в конце. Текст
+    формирует фронтенд.
+    """
+    auto_awards = await awards.get_season_awards(session, season_id)
+    manual_awards = await history.get_season_awards(session, season_id)
+
+    player_ids = {award.player_id for award in auto_awards} | {
+        award.player_id for award in manual_awards
+    }
+    team_ids = {award.team_id for award in auto_awards if award.team_id is not None} | {
+        award.team_id for award in manual_awards if award.team_id is not None
+    }
+    tournament_ids = {award.tournament_id for award in auto_awards} | {
+        award.tournament_id for award in manual_awards if award.tournament_id is not None
+    }
+    award_type_ids = {award.award_type_id for award in manual_awards}
+
+    players = (
+        {
+            player.id: player
+            for player in await session.scalars(select(Player).where(Player.id.in_(player_ids)))
+        }
+        if player_ids
+        else {}
+    )
+    teams = (
+        {team.id: team for team in await session.scalars(select(Team).where(Team.id.in_(team_ids)))}
+        if team_ids
+        else {}
+    )
+    tournaments = (
+        {
+            tournament.id: tournament
+            for tournament in await session.scalars(
+                select(Tournament).where(Tournament.id.in_(tournament_ids))
+            )
+        }
+        if tournament_ids
+        else {}
+    )
+    award_types = (
+        {
+            award_type.id: award_type
+            for award_type in await session.scalars(
+                select(AwardType).where(AwardType.id.in_(award_type_ids))
+            )
+        }
+        if award_type_ids
+        else {}
+    )
+
+    items: list[SeasonAward] = []
+    for award in auto_awards:
+        items.append(
+            SeasonAward(
+                source=AwardSource.AUTO,
+                player=players[award.player_id],
+                team=teams.get(award.team_id) if award.team_id is not None else None,
+                tournament=tournaments.get(award.tournament_id),
+                category=award.category.value,
+                value=award.value,
+                games=award.games,
+            )
+        )
+    for award in manual_awards:
+        items.append(
+            SeasonAward(
+                source=AwardSource.MANUAL,
+                player=players[award.player_id],
+                team=teams.get(award.team_id) if award.team_id is not None else None,
+                tournament=tournaments.get(award.tournament_id) if award.tournament_id else None,
+                award_type=award_types[award.award_type_id].name,
+            )
+        )
+    items.sort(
+        key=lambda item: (
+            item.tournament is None,
+            item.tournament.id if item.tournament is not None else 0,
+            item.source == AwardSource.MANUAL,
+        )
+    )
+    return items
 
