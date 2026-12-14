@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     access_token_ttl_minutes: int = 30
     refresh_token_ttl_days: int = 14
 
+    # Ограничение частоты попыток входа: неудачных попыток на пару (IP, логин) за окно.
+    # Счётчик живёт в памяти процесса uvicorn; при нескольких воркерах нужен общий store (README).
+    login_rate_limit_attempts: int = 5
+    login_rate_limit_window_seconds: int = 300
+
+    # Минимальная длина нового пароля (ТЗ, 4.1)
+    min_password_length: int = 8
+
     media_dir: Path = Path("media")
     private_dir: Path = Path("private")
 
