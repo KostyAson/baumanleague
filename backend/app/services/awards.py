@@ -23,7 +23,7 @@ from app.models import Match, MatchLineup, Season, Team, Tournament
 from app.models.enums import TournamentStatus, TournamentType
 from app.services.players import get_player
 from app.services.seasons import get_season
-from app.services.stats import PlayerStats, compute_stats, rank_players
+from app.services.stats import PlayerStats, compute_stats, fold, rank_players
 from app.services.tournaments import get_tournament
 
 
@@ -81,6 +81,14 @@ async def _leaders_by_tournament(
         for tournament_id, items in by_tournament.items()
         if (leaders := _leaders(items))
     }
+
+
+async def _leaders_for_tournament(
+    session: AsyncSession, tournament_id: int
+) -> dict[AwardCategory, PlayerStats]:
+    """Лидеры категорий одного турнира (один расчёт статистики турнира)."""
+    items = list(fold(await compute_stats(session, tournament_id=tournament_id)).values())
+    return _leaders(items)
 
 
 async def _leading_teams(
@@ -215,25 +223,55 @@ async def get_season_awards(session: AsyncSession, season_id: int) -> list[AutoA
 async def get_player_awards(session: AsyncSession, player_id: int) -> list[AutoAward]:
     """Личные награды игрока (ТЗ, раздел 5, п. 8): только турниры, где он играл.
 
-    По сезонам, где игрок выходил на поле, берутся завершённые лиги и кубок и остаются награды,
-    где лидером стал этот игрок.
+    Награда возможна только в завершённой лиге или кубке, где игрок выходил на поле. Берём именно
+    такие турниры игрока и считаем лидеров один раз на турнир и только по категориям с ненулевым
+    показателем игрока: лидером с нулём стать нельзя (`rank_players` отбрасывает нули). Это даёт
+    тот же результат, что и пересчёт по всем сезонам, но без работы по «чужим» турнирам.
     """
     await get_player(session, player_id)
-    seasons = list(
+    tournaments = list(
         await session.scalars(
-            select(Season)
-            .join(Tournament, Tournament.season_id == Season.id)
+            select(Tournament)
             .join(Match, Match.tournament_id == Tournament.id)
             .join(MatchLineup, MatchLineup.match_id == Match.id)
-            .where(MatchLineup.player_id == player_id)
+            .where(
+                MatchLineup.player_id == player_id,
+                Tournament.type.in_(AWARD_TOURNAMENT_TYPES),
+                Tournament.status == TournamentStatus.FINISHED,
+            )
             .distinct()
-            .order_by(Season.start_date)
+            .order_by(Tournament.season_id, Tournament.id)
         )
     )
-    awards: list[AutoAward] = []
-    for season in seasons:
-        for award in await get_season_awards(session, season.id):
-            if award.player_id == player_id:
-                awards.append(award)
-    return awards
+    if not tournaments:
+        return []
+
+    own = await compute_stats(session, player_id=player_id)
+    leaders: dict[int, dict[AwardCategory, PlayerStats]] = {}
+    for tournament in tournaments:
+        own_stats = own.get((player_id, tournament.id))
+        if own_stats is None:
+            continue
+        categories = {category for category in AwardCategory if getattr(own_stats, category.value) > 0}
+        if not categories:
+            continue
+        tournament_leaders = await _leaders_for_tournament(session, tournament.id)
+        selected = {
+            category: leader
+            for category, leader in tournament_leaders.items()
+            if category in categories and leader.player_id == player_id
+        }
+        if selected:
+            leaders[tournament.id] = selected
+    if not leaders:
+        return []
+
+    season_ids = {tournament.season_id for tournament in tournaments}
+    seasons = {
+        season.id: season
+        for season in await session.scalars(select(Season).where(Season.id.in_(season_ids)))
+    }
+    return await _build_awards(
+        session, leaders, {tournament.id: tournament for tournament in tournaments}, seasons
+    )
 

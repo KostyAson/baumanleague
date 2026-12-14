@@ -62,7 +62,9 @@ class StatsBreakdown:
     by_tournament: dict[int, PlayerStats] = field(default_factory=dict)
 
 
-def _eligible_matches(season_id: int | None, tournament_id: int | None) -> Select:
+def _eligible_matches(
+    season_id: int | None, tournament_id: int | None, player_id: int | None = None
+) -> Select:
     query = (
         select(
             Match.id,
@@ -76,6 +78,11 @@ def _eligible_matches(season_id: int | None, tournament_id: int | None) -> Selec
         .join(Tournament, Tournament.id == Match.tournament_id)
         .where(Match.status == MatchStatus.FINISHED, Match.technical_result.is_(None))
     )
+    if player_id is not None:
+        # Только матчи, где игрок выходил на поле: вне их у него нет ни игр, ни событий, ни MVP.
+        query = query.where(
+            Match.id.in_(select(MatchLineup.match_id).where(MatchLineup.player_id == player_id))
+        )
     if season_id is not None:
         query = query.where(Tournament.season_id == season_id)
     if tournament_id is not None:
@@ -107,7 +114,8 @@ async def compute_stats(
     для статистики команды в турнире, задача 2.13).
     """
     matches = {
-        row.id: row for row in await session.execute(_eligible_matches(season_id, tournament_id))
+        row.id: row
+        for row in await session.execute(_eligible_matches(season_id, tournament_id, player_id))
     }
     stats: dict[tuple[int, int], PlayerStats] = {}
     if not matches:

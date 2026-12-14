@@ -201,6 +201,22 @@ async def test_player_awards_filter(session: AsyncSession) -> None:
     assert assister_categories == {awards.AwardCategory.ASSISTS}
 
 
+async def test_player_awards_skip_zero_and_absent_players(session: AsyncSession) -> None:
+    """Игрок без результативных действий и игрок, не игравший в турнире, наград не получают."""
+    home = await make_team(session)
+    away = await make_team(session)
+    _, league = await _finished_league(session, teams=[home, away])
+    scorer = await make_player(session)
+    bench = await make_player(session)  # выходил на поле, но без голов и передач
+    stranger = await make_player(session)  # в турнире не играл
+    match = await make_match(session, league, home, away, home_score=1, away_score=0)
+    await _lineup(session, match, home, [scorer, bench])
+    await _goal(session, match, home, scorer)
+
+    assert await awards.get_player_awards(session, bench.id) == []
+    assert await awards.get_player_awards(session, stranger.id) == []
+
+
 async def test_supercup_has_no_awards(session: AsyncSession) -> None:
     season = await make_season(session)
     home, away = await make_team(session), await make_team(session)
