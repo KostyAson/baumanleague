@@ -87,6 +87,10 @@ def require_role(*roles: UserRole):
     return dependency
 
 
+# Текущий пользователь с ролью админа. Используется эндпоинтами `/admin/*` (ТЗ, 4.3).
+AdminUser = Annotated[User, Depends(require_role(UserRole.ADMIN))]
+
+
 async def get_captain_team(user: CurrentUser, session: SessionDep) -> Team:
     """Команда аккаунта-капитана (ТЗ, 4.1). Используется эндпоинтами `/captain/*`."""
     if user.role != UserRole.CAPTAIN or user.team_id is None:

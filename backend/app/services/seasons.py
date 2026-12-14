@@ -268,6 +268,18 @@ async def get_transfer_window(session: AsyncSession, window_id: int) -> Transfer
     return window
 
 
+async def list_transfer_windows(session: AsyncSession, season_id: int) -> list[TransferWindow]:
+    """Трансферные окна сезона для панели админа (ТЗ, 3.1, 6.2). Порядок — по дате начала."""
+    await get_season(session, season_id)
+    return list(
+        await session.scalars(
+            select(TransferWindow)
+            .where(TransferWindow.season_id == season_id)
+            .order_by(TransferWindow.starts_on, TransferWindow.id)
+        )
+    )
+
+
 def _ensure_window_dates(starts_on: date, ends_on: date) -> None:
     if ends_on < starts_on:
         raise AppError("VALIDATION_ERROR", "Дата окончания окна не может быть раньше даты начала")

@@ -184,12 +184,14 @@ async def make_user(
     team: Team | None = None,
     login: str | None = None,
     password: str = "password-123",
+    full_name: str | None = None,
 ) -> User:
     user = User(
         login=login or f"user{_n()}",
         password_hash=hash_password(password),
         role=role,
         team_id=team.id if team else None,
+        full_name=full_name,
     )
     session.add(user)
     await session.flush()

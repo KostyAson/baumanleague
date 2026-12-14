@@ -102,3 +102,58 @@ class SeasonDetail(SeasonListItem):
 
     tournaments: list[SeasonTournament]
     awards: list[SeasonAward]
+
+
+# --- Схемы панели админа (ТЗ, 3.1, 6.2, 10; задача 4.3) --------------------------------------
+
+
+class SeasonCreate(BaseModel):
+    """Создание сезона. Имя по умолчанию строится из года и половины («Весна 2026»)."""
+
+    year: int
+    half: SeasonHalf
+    start_date: date
+    end_date: date
+    name: str | None = None
+
+
+class SeasonUpdate(BaseModel):
+    """Правка сезона: год, половина, имя и даты (частично)."""
+
+    year: int | None = None
+    half: SeasonHalf | None = None
+    name: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class TransferWindowOut(BaseModel):
+    """Трансферное окно сезона (ТЗ, 3.1, 6.2)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    season_id: int
+    starts_on: date
+    ends_on: date
+
+
+class TransferWindowCreate(BaseModel):
+    """Создание трансферного окна: даты внутри сезона, окна не пересекаются (ТЗ, 6.2)."""
+
+    starts_on: date
+    ends_on: date
+
+
+class TransferWindowUpdate(BaseModel):
+    """Правка трансферного окна: даты (частично)."""
+
+    starts_on: date | None = None
+    ends_on: date | None = None
+
+
+class SeasonOpenedOut(BaseModel):
+    """Ответ «Открыть сезон» (ТЗ, 6.7): сезон и число перенесённых игроков."""
+
+    season: SeasonListItem
+    carried_over: int

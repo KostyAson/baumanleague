@@ -4,7 +4,7 @@
 Каждое изменение пишется в аудит.
 """
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
@@ -20,6 +20,19 @@ async def get_division(session: AsyncSession, division_id: int) -> Division:
     if division is None:
         raise NotFoundError("Дивизион не найден", code="DIVISION_NOT_FOUND")
     return division
+
+
+async def list_divisions(
+    session: AsyncSession, *, limit: int = 20, offset: int = 0
+) -> tuple[list[Division], int]:
+    """Список дивизионов для панели админа (ТЗ, 3.3): по уровню, с пагинацией."""
+    items = list(
+        await session.scalars(
+            select(Division).order_by(Division.level, Division.id).limit(limit).offset(offset)
+        )
+    )
+    total = await session.scalar(select(func.count()).select_from(Division))
+    return items, total or 0
 
 
 def _ensure_level(level: int) -> None:
@@ -98,6 +111,19 @@ async def get_venue(session: AsyncSession, venue_id: int) -> Venue:
     if venue is None:
         raise NotFoundError("Площадка не найдена", code="VENUE_NOT_FOUND")
     return venue
+
+
+async def list_venues(
+    session: AsyncSession, *, limit: int = 20, offset: int = 0
+) -> tuple[list[Venue], int]:
+    """Список площадок для панели админа (ТЗ, 3.7): по названию, с пагинацией."""
+    items = list(
+        await session.scalars(
+            select(Venue).order_by(func.lower(Venue.name), Venue.id).limit(limit).offset(offset)
+        )
+    )
+    total = await session.scalar(select(func.count()).select_from(Venue))
+    return items, total or 0
 
 
 async def create_venue(

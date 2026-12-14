@@ -13,8 +13,8 @@ BaumanLeague/
     │   ├── core/         инфраструктура: настройки, БД, безопасность, ограничение частоты входа, ошибки
     │   ├── models/       таблицы БД (SQLAlchemy)
     │   ├── services/     бизнес-логика
-    │   ├── schemas/      Pydantic-схемы API (common.py, auth.py, season.py, tournament.py, match.py, team.py, player.py, home.py)
-    │   └── api/          HTTP-эндпоинты (health.py, auth.py, public/) и зависимости (deps.py)
+    │   ├── schemas/      Pydantic-схемы API (common.py, auth.py, season.py, tournament.py, match.py, team.py, player.py, home.py, user.py, audit.py, catalog.py)
+    │   └── api/          HTTP-эндпоинты (health.py, auth.py, public/, admin/) и зависимости (deps.py)
     ├── migrations/       миграции Alembic (схема БД)
     ├── scripts/          консольные утилиты (create_admin.py, seed.py, perf_seed.py, perf_check.py)
     ├── tests/            pytest
@@ -55,7 +55,7 @@ Backend построен по слоям. Каждый слой знает то�
      PostgreSQL
 ```
 
-Сейчас готовы нижние три слоя, и верхний наполнен публичными чтениями: из API доступны `GET /api/v1/health`, публичные сезоны (`GET /api/v1/seasons`, `GET /api/v1/seasons/{id}`), турниры (`GET /api/v1/tournaments/{id}`, `/standings`, `/bracket`, `/stats`), матчи (`GET /api/v1/matches`, `GET /api/v1/matches/{id}`), команды (`GET /api/v1/teams`, `/teams/{id}`, `/teams/{id}/squad`, `/teams/{id}/matches`), игроки (`GET /api/v1/players`, `/players/{id}`, `/players/{id}/stats`, `/players/{id}/matches`, `/players/{id}/history`), статистика (`GET /api/v1/stats/leaders`) и главная (`GET /api/v1/home`), а также Swagger на `/docs`. С задачи 4.1 появилась авторизация: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `GET /api/v1/auth/me`, `POST /api/v1/auth/change-password`. Изменяющую логику (кроме авторизации) пока проверяют тесты.
+Сейчас готовы нижние три слоя, и верхний наполнен публичными чтениями: из API доступны `GET /api/v1/health`, публичные сезоны (`GET /api/v1/seasons`, `GET /api/v1/seasons/{id}`), турниры (`GET /api/v1/tournaments/{id}`, `/standings`, `/bracket`, `/stats`), матчи (`GET /api/v1/matches`, `GET /api/v1/matches/{id}`), команды (`GET /api/v1/teams`, `/teams/{id}`, `/teams/{id}/squad`, `/teams/{id}/matches`), игроки (`GET /api/v1/players`, `/players/{id}`, `/players/{id}/stats`, `/players/{id}/matches`, `/players/{id}/history`), статистика (`GET /api/v1/stats/leaders`) и главная (`GET /api/v1/home`), а также Swagger на `/docs`. С задачи 4.1 появилась авторизация: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `GET /api/v1/auth/me`, `POST /api/v1/auth/change-password`. С задач 4.2–4.3 появилась панель админа (только роль `admin`): `/api/v1/admin/users` (аккаунты судей и админов), `/api/v1/admin/audit`, `/api/v1/admin/seasons` и трансферные окна, `/api/v1/admin/divisions`, `/api/v1/admin/venues`. Изменяющую логику (кроме авторизации и панели админа) пока проверяют тесты.
 
 Зачем такое разделение. Сервисы не знают про HTTP. Поэтому одну и ту же функцию, например `release_player`, можно вызвать:
 - из эндпоинта капитана;
@@ -178,6 +178,7 @@ applications.py ──► squads, players, legionnaires, seasons, audit
 application_decisions.py ──► applications, players, squads, audit
 teams.py ──► core.security, audit
 auth.py ──► core.security, audit
+users.py ──► core.security, audit (аккаунты судей и админов; только flush)
 schedule.py ──► tournaments, catalog, audit
 bracket.py ──► schedule, seasons, standings, tournaments, audit (и чистая математика сетки)
 supercup.py ──► bracket, seasons, standings, tournaments, audit
@@ -219,6 +220,14 @@ catalog.py     — только модели (справочники) + audit
 - `issue_tokens()` — пара access- и refresh-токенов с текущей версией токенов пользователя (`ver`).
 - `change_password()` — проверяет старый пароль, задаёт новый (не короче `min_password_length`) и увеличивает `token_version`, отзывая все ранее выданные токены; запись в аудит.
 - `get_user()` / `get_user_by_login()` — вспомогательные выборки (для `CurrentUser` и `refresh`).
+
+**`users.py` — аккаунты судей и админов (задача 4.2).** Управление штатными аккаунтами панели админа; аккаунты команд (роль `captain`) здесь не создаются и не правятся — ими занимаются `teams.py` и эндпоинты команд (задача 4.4).
+- `get_staff_user()` — аккаунт `admin`/`referee` или 404 `USER_NOT_FOUND` (аккаунт капитана сюда не попадает).
+- `list_users()` — только роли `admin`/`referee`, фильтр по роли, поиск по логину и ФИО, пагинация.
+- `create_user()` — логин уникален (`LOGIN_EXISTS`), роль только `admin`/`referee`, пароль генерируется `secrets` и показывается один раз; аудит `user.create` (без пароля).
+- `update_user()` — ФИО и блокировка (`login` и `role` неизменяемы); аудит `user.update` или `user.block`/`user.unblock`.
+- `reset_user_password()` — новый пароль один раз, `token_version += 1` (отзыв токенов); аудит `user.reset_password`.
+- `audit.py` дополнен `list_audit_logs()` — журнал с фильтрами по пользователю, сущности, действию и датам.
 
 **`players.py` — игроки.**
 - `get_player()`, `find_duplicate_players()` — поиск игрока и дублей по ФИО и дате рождения.
@@ -333,7 +342,7 @@ transfer:  awaiting_consent ──прежняя команда согласна
 
 ## 6. Как проходит HTTP-запрос
 
-Публичный слой наполнен с задач этапа 3. Роутеры лежат в `app/api/` (`health.py`, `public/seasons.py`, `public/tournaments.py`, `public/matches.py`, `public/teams.py`, `public/players.py`, `public/stats.py`, `public/home.py`) и подключаются в `app/api/router.py` под префиксом `/api/v1`. Схемы — в `app/schemas/`: `common.py` даёт общий постраничный ответ `Page[T]` (`items`, `total`, `limit`, `offset`) и формат ошибки `ErrorResponse`; `season.py` — сезоны и краткие ссылки (`TeamRef`, `DivisionRef`, `TournamentRef`, `PlayerRef`); `tournament.py` — турнир, таблица, сетка и лидеры; `match.py` — списки матчей и страница матча; `team.py` — команды, заявка и трофеи; `player.py` — игроки, статистика и история; `home.py` — главная. Общая зависимость `Pagination` (`limit` 1..100, `offset`) живёт в `app/api/deps.py`. Мапперы `MatchListItem`/`to_match_item` (в `public/matches.py`) и `MatchDetail` собирают ответ из датаклассов `queries.py`.
+Публичный слой наполнен с задач этапа 3. Роутеры лежат в `app/api/` (`health.py`, `auth.py`, `public/seasons.py`, `public/tournaments.py`, `public/matches.py`, `public/teams.py`, `public/players.py`, `public/stats.py`, `public/home.py`, `admin/users.py`, `admin/audit.py`, `admin/seasons.py`, `admin/divisions.py`, `admin/venues.py`) и подключаются в `app/api/router.py` под префиксом `/api/v1`. Схемы — в `app/schemas/`: `common.py` даёт общий постраничный ответ `Page[T]` (`items`, `total`, `limit`, `offset`) и формат ошибки `ErrorResponse`; `season.py` — сезоны и краткие ссылки (`TeamRef`, `DivisionRef`, `TournamentRef`, `PlayerRef`); `tournament.py` — турнир, таблица, сетка и лидеры; `match.py` — списки матчей и страница матча; `team.py` — команды, заявка и трофеи; `player.py` — игроки, статистика и история; `home.py` — главная; `user.py` — аккаунты судей и админов; `audit.py` — журнал аудита; `catalog.py` — дивизионы и площадки. Общая зависимость `Pagination` (`limit` 1..100, `offset`) и `AdminUser` (роль `admin`) живут в `app/api/deps.py`. Мапперы `MatchListItem`/`to_match_item` (в `public/matches.py`) и `MatchDetail` собирают ответ из датаклассов `queries.py`.
 
 Как устроен публичный `GET /seasons/{id}`:
 
@@ -401,12 +410,12 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 | `factories.py` | Быстрое создание тестовых данных: `make_season`, `make_team`, `make_player`, `make_membership`, `make_match`… Делают `flush`, но не `commit`. |
 | `helpers.py` | `expect_integrity_error` — проверить, что БД отвергла запись из-за ограничения. |
 | `test_db_*.py` | Проверяют сами ограничения БД: членства не пересекаются, один вратарь и т.д. |
-| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_protocol_service.py`, `test_catalog.py`, `test_history.py`, `test_queries.py`, `test_files.py`, `test_auth_service.py`). Отдельно: `test_bracket.py`/`test_bracket_plan.py` — чистая логика сетки, `test_bracket_db.py` — сетка в БД, `test_bracket_advance.py` — продвижение победителя, `test_supercup.py`, `test_tournament_status.py`, `test_awards.py` — автоматические награды, `test_season_flow.py` — сквозной сценарий сезона. |
-| `api/` | Тесты API (`test_public_seasons.py`, `test_public_tournaments.py`, `test_public_matches.py`, `test_public_teams.py`, `test_public_players.py`, `test_public_stats.py`, `test_public_home.py` — публичная часть; `test_auth.py` — авторизация). |
+| `test_<сервис>.py` | Бизнес-правила каждого сервиса (например, `test_seasons.py`, `test_tournaments_service.py`, `test_players_service.py`, `test_schedule_service.py`, `test_protocol_service.py`, `test_catalog.py`, `test_history.py`, `test_queries.py`, `test_files.py`, `test_auth_service.py`, `test_users_service.py`, `test_audit.py`). Отдельно: `test_bracket.py`/`test_bracket_plan.py` — чистая логика сетки, `test_bracket_db.py` — сетка в БД, `test_bracket_advance.py` — продвижение победителя, `test_supercup.py`, `test_tournament_status.py`, `test_awards.py` — автоматические награды, `test_season_flow.py` — сквозной сценарий сезона. |
+| `api/` | Тесты API (`test_public_seasons.py`, `test_public_tournaments.py`, `test_public_matches.py`, `test_public_teams.py`, `test_public_players.py`, `test_public_stats.py`, `test_public_home.py` — публичная часть; `test_auth.py` — авторизация; `test_admin_users.py`, `test_admin_audit.py`, `test_admin_seasons.py`, `test_admin_catalog.py` — панель админа; `conftest.py` — сброс ограничителя частоты входа). |
 
 Как устроен `conftest.py`:
 - Фикстура `engine` один раз за прогон пересоздаёт схему тестовой БД (`bauman_league_test`) прямо из моделей (`create_all`), а не через миграции. Поэтому отдельная проверка `alembic check` тоже важна.
-- Фикстура `session` открывает внешнюю транзакцию и откатывает её после теста. Каждый тест начинает с чистой базы, и прогон быстрый: 527 тестов примерно за 40 секунд.
+- Фикстура `session` открывает внешнюю транзакцию и откатывает её после теста. Каждый тест начинает с чистой базы, и прогон быстрый: 581 тест примерно за 70 секунд.
 - Фикстура `client` — HTTP-клиент к приложению. С задачей 3.1 `get_session` приложения переопределён на сессию теста (`app.dependency_overrides`), поэтому клиент работает с тестовой БД и видит данные фабрик; есть и фикстура `api` (клиент и сессия теста вместе).
 
 ## 10. Скрипты, настройки, запуск
@@ -431,4 +440,4 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 2. **Правила** (`services/`): каждая операция лиги — одна функция. Она проверяет условия, меняет данные, пишет аудит и бросает `AppError` при нарушении. Транзакцию она не завершает.
 3. **Защита от ошибок на уровне БД**: важнейшие правила (одна команда у игрока в каждый момент, одна заявка на игрока, один вратарь, один капитан) продублированы ограничениями PostgreSQL.
 4. **Таблицы и статистика вычисляются** из матчей, а не хранятся.
-5. **Дальше по плану**: сервисы этапа 2 завершены (включая `seed` и порог покрытия); публичные эндпоинты этапа 3 готовы (сезоны, турниры, матчи, команды, игроки, `GET /stats/leaders` и `GET /home`); задача 3.7 (производительность) выполнена — замеры на 20 сезонах показали, что после оптимизации профиля игрока все публичные эндпоинты укладываются в 300 мс. Задача 4.1 (авторизация) выполнена: вход, refresh, профиль, смена пароля, зависимости прав и ограничение частоты входа. Дальше — панели капитана, судьи и админа (этап 4), импорт архива и frontend.
+5. **Дальше по плану**: сервисы этапа 2 завершены (включая `seed` и порог покрытия); публичные эндпоинты этапа 3 готовы (сезоны, турниры, матчи, команды, игроки, `GET /stats/leaders` и `GET /home`); задача 3.7 (производительность) выполнена — замеры на 20 сезонах показали, что после оптимизации профиля игрока все публичные эндпоинты укладываются в 300 мс. Задача 4.1 (авторизация) выполнена: вход, refresh, профиль, смена пароля, зависимости прав и ограничение частоты входа. Задачи 4.2–4.3 (панель админа) выполнены: аккаунты судей и админов и журнал аудита, сезоны и трансферные окна, дивизионы, площадки. Дальше — остальные панели админа, панели капитана и судьи (задачи 4.4–4.13), импорт архива и frontend.
