@@ -496,3 +496,136 @@ async def test_get_match_detail(session: AsyncSession) -> None:
     assert detail.events[0].event.minute == 7
     assert detail.events[0].assist is None
 
+
+
+# --- Игроки, статистика и главная (задачи 3.5–3.6) -------------------------------------------
+
+
+async def test_list_players_search_and_free_agent(session: AsyncSession, world: World) -> None:
+    free = await make_player(session, last_name="Свободный", first_name="Пётр")
+    occupied = await make_player(session, last_name="Занятый")
+    await make_membership(
+        session, occupied, world.a, world.season, joined_on=world.season.start_date
+    )
+
+    items, total = await queries.list_players(session)
+    assert total == 2 and [p.id for p in items] == [occupied.id, free.id]
+
+    items, total = await queries.list_players(session, free_agent=True)
+    assert total == 1 and items[0].id == free.id
+
+    items, total = await queries.list_players(session, search="свобод")  # регистр не важен
+    assert total == 1 and items[0].id == free.id
+
+
+async def test_list_player_matches_pagination(session: AsyncSession, world: World) -> None:
+    player = await make_player(session)
+    session.add(MatchLineup(match_id=world.m1.id, player_id=player.id, team_id=world.a.id))
+    session.add(MatchLineup(match_id=world.m3.id, player_id=player.id, team_id=world.b.id))
+    await session.flush()
+
+    items, total = await queries.list_player_matches(session, player.id)
+    assert total == 2 and [m.id for m in items] == [world.m3.id, world.m1.id]
+
+    items, total = await queries.list_player_matches(session, player.id, limit=1, offset=1)
+    assert total == 2 and [m.id for m in items] == [world.m1.id]
+
+
+async def test_get_home_season_current_or_latest(session: AsyncSession) -> None:
+    assert await queries.get_home_season(session) is None
+
+    await make_season(
+        session, year=2024, start_date=date(2024, 2, 1), end_date=date(2024, 6, 30)
+    )
+    newer = await make_season(
+        session, year=2025, start_date=date(2025, 2, 1), end_date=date(2025, 6, 30)
+    )
+    assert (await queries.get_home_season(session)).id == newer.id
+
+    current = await make_season(
+        session, year=2026, start_date=date(2026, 2, 1), end_date=date(2026, 6, 30),
+        is_current=True,
+    )  # fmt: skip
+    assert (await queries.get_home_season(session)).id == current.id
+
+
+async def test_list_recent_and_upcoming_matches(session: AsyncSession, world: World) -> None:
+    recent = await queries.list_recent_matches(session, season_id=world.season.id)
+    assert [m.id for m in recent] == [world.m3.id, world.m1.id]
+
+    upcoming = await queries.list_upcoming_matches(session, season_id=world.season.id, now=at(1))
+    assert [m.id for m in upcoming] == [world.m2.id, world.m4.id]
+
+
+async def test_get_player_stats_report(session: AsyncSession, world: World) -> None:
+    scorer = await make_player(session)
+    session.add(MatchLineup(match_id=world.m1.id, player_id=scorer.id, team_id=world.a.id))
+    session.add(
+        MatchEvent(match_id=world.m1.id, team_id=world.a.id, type=EventType.GOAL, player_id=scorer.id)
+    )
+    await session.flush()
+
+    report = await queries.get_player_stats_report(session, scorer.id)
+    assert report.total.games == 1 and report.total.goals == 1
+    assert [item.tournament.id for item in report.tournaments] == [world.league.id]
+    assert [item.season.id for item in report.seasons] == [world.season.id]
+    assert report.seasons[0].stats.goals == 1
+
+
+async def test_get_player_stats_report_without_matches(session: AsyncSession) -> None:
+    player = await make_player(session)
+    report = await queries.get_player_stats_report(session, player.id)
+    assert report.total.games == 0
+    assert report.seasons == [] and report.tournaments == []
+
+
+
+async def test_get_player_awards_overview(session: AsyncSession) -> None:
+    season = await make_season(session, year=2026)
+    division = await make_division(session, level=1)
+    home, away = await make_team(session), await make_team(session)
+    league = await make_tournament(session, season, division=division, teams=[home, away])
+    league.status = TournamentStatus.FINISHED
+    scorer = await make_player(session)
+    match = await make_match(session, league, home, away, home_score=1, away_score=0)
+    session.add(MatchLineup(match_id=match.id, player_id=scorer.id, team_id=home.id))
+    session.add(
+        MatchEvent(match_id=match.id, team_id=home.id, type=EventType.GOAL, player_id=scorer.id)
+    )
+    await session.flush()
+
+    award_type = await make_award_type(session, name="MVP сезона")
+    await make_player_award(session, award_type, season, scorer, tournament=league, team=home)
+
+    items = await queries.get_player_awards_overview(session, scorer.id)
+    assert {item.source for item in items} == {
+        queries.AwardSource.AUTO,
+        queries.AwardSource.MANUAL,
+    }
+    assert all(item.player.id == scorer.id for item in items)
+    auto = [item for item in items if item.source == queries.AwardSource.AUTO]
+    assert {item.category for item in auto} == {"goals", "goal_contributions"}
+    manual = [item for item in items if item.source == queries.AwardSource.MANUAL]
+    assert manual[0].award_type == "MVP сезона"
+
+
+async def test_get_stats_leaders_with_team(session: AsyncSession, world: World) -> None:
+    scorer = await make_player(session, last_name="Голев")
+    session.add(MatchLineup(match_id=world.m1.id, player_id=scorer.id, team_id=world.a.id))
+    session.add_all(
+        [
+            MatchEvent(match_id=world.m1.id, team_id=world.a.id, type=EventType.GOAL, player_id=scorer.id),
+            MatchEvent(match_id=world.m1.id, team_id=world.a.id, type=EventType.GOAL, player_id=scorer.id),
+        ]
+    )
+    await session.flush()
+
+    leaders = await queries.get_stats_leaders(session, "goals", tournament_id=world.league.id)
+    assert [line.player.id for line in leaders] == [scorer.id]
+    assert (leaders[0].place, leaders[0].value) == (1, 2)
+    assert leaders[0].team is not None and leaders[0].team.id == world.a.id
+
+    by_season = await queries.get_stats_leaders(session, "goals", season_id=world.season.id)
+    assert by_season[0].player.id == scorer.id
+    assert by_season[0].team is not None and by_season[0].team.id == world.a.id
+

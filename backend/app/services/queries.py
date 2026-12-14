@@ -37,7 +37,7 @@ from app.services import awards, history
 from app.services.schedule import get_match
 from app.services.seasons import get_season
 from app.services.standings import StandingRow, get_standings
-from app.services.stats import PlayerStats, compute_stats, fold, rank_players
+from app.services.stats import PlayerStats, compute_stats, fold, get_leaders, rank_players
 from app.services.tournaments import get_tournament
 
 DEFAULT_LIMIT = 20
@@ -137,6 +137,30 @@ class MatchDetail:
     events: list[MatchEventEntry]
     mvp: Player | None
 
+
+@dataclass(frozen=True)
+class PlayerTournamentStats:
+    """Статистика игрока в одном турнире (ТЗ, 5 п. 8, 7)."""
+
+    tournament: Tournament
+    stats: PlayerStats
+
+
+@dataclass(frozen=True)
+class PlayerSeasonStats:
+    """Статистика игрока за один сезон (ТЗ, 5 п. 8, 7)."""
+
+    season: Season
+    stats: PlayerStats
+
+
+@dataclass(frozen=True)
+class PlayerStatsReport:
+    """Статистика игрока для страницы игрока (ТЗ, 5 п. 8): итог, по сезонам и по турнирам."""
+
+    total: PlayerStats
+    seasons: list[PlayerSeasonStats]
+    tournaments: list[PlayerTournamentStats]
 
 
 class AwardSource(StrEnum):
@@ -288,18 +312,85 @@ async def get_team_upcoming_matches(
     return list(await session.scalars(stmt))
 
 
+async def list_player_matches(
+    session: AsyncSession, player_id: int, *, limit: int = 10, offset: int = 0
+) -> tuple[list[Match], int]:
+    """Последние сыгранные матчи игрока (ТЗ, 5 п. 8, 7): список и общее число, от новых к старым.
+
+    `limit` по умолчанию — 10 (раздел 7), пагинация — как у других списков.
+    """
+    conditions = (
+        MatchLineup.player_id == player_id,
+        Match.status == MatchStatus.FINISHED,
+    )
+    items = list(
+        await session.scalars(
+            select(Match)
+            .join(MatchLineup, MatchLineup.match_id == Match.id)
+            .where(*conditions)
+            .order_by(Match.scheduled_at.desc().nulls_last(), Match.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    total = await session.scalar(
+        select(func.count())
+        .select_from(Match)
+        .join(MatchLineup, MatchLineup.match_id == Match.id)
+        .where(*conditions)
+    )
+    return items, total or 0
+
+
 async def get_player_recent_matches(
     session: AsyncSession, player_id: int, *, limit: int = 10
 ) -> list[Match]:
     """Последние сыгранные матчи игрока (ТЗ, раздел 7): по 10 по умолчанию, от новых к старым."""
-    stmt = (
-        select(Match)
-        .join(MatchLineup, MatchLineup.match_id == Match.id)
-        .where(MatchLineup.player_id == player_id, Match.status == MatchStatus.FINISHED)
-        .order_by(Match.scheduled_at.desc().nulls_last(), Match.id.desc())
-        .limit(limit)
+    items, _ = await list_player_matches(session, player_id, limit=limit)
+    return items
+
+
+async def list_recent_matches(
+    session: AsyncSession, *, season_id: int | None = None, limit: int = 5
+) -> list[Match]:
+    """Последние сыгранные матчи лиги (главная страница, ТЗ, 5 п. 1): от новых к старым."""
+    conditions: list = [Match.status == MatchStatus.FINISHED]
+    stmt = select(Match)
+    if season_id is not None:
+        stmt = stmt.join(Tournament, Tournament.id == Match.tournament_id)
+        conditions.append(Tournament.season_id == season_id)
+    return list(
+        await session.scalars(
+            stmt.where(*conditions)
+            .order_by(Match.scheduled_at.desc().nulls_last(), Match.id.desc())
+            .limit(limit)
+        )
     )
-    return list(await session.scalars(stmt))
+
+
+async def list_upcoming_matches(
+    session: AsyncSession,
+    *,
+    season_id: int | None = None,
+    limit: int = 5,
+    now: datetime | None = None,
+) -> list[Match]:
+    """Ближайшие матчи лиги (главная страница, ТЗ, 5 п. 1): назначенные и перенесённые в будущем."""
+    now = now or datetime.now(tz=ZoneInfo(settings.timezone))
+    conditions: list = [
+        Match.status.in_((MatchStatus.SCHEDULED, MatchStatus.POSTPONED)),
+        Match.scheduled_at.is_not(None),
+        Match.scheduled_at >= now,
+    ]
+    stmt = select(Match)
+    if season_id is not None:
+        stmt = stmt.join(Tournament, Tournament.id == Match.tournament_id)
+        conditions.append(Tournament.season_id == season_id)
+    return list(
+        await session.scalars(
+            stmt.where(*conditions).order_by(Match.scheduled_at, Match.id).limit(limit)
+        )
+    )
 
 
 async def get_team_squad(
@@ -401,12 +492,30 @@ async def get_team_tournament_stats(
     return TeamTournamentStats(standing, leaders("goals"), leaders("assists"))
 
 
-async def list_free_agents(
-    session: AsyncSession, *, limit: int = DEFAULT_LIMIT, offset: int = 0
+async def list_players(
+    session: AsyncSession,
+    *,
+    search: str | None = None,
+    free_agent: bool = False,
+    limit: int = DEFAULT_LIMIT,
+    offset: int = 0,
 ) -> tuple[list[Player], int]:
-    """Свободные агенты: игроки без активного членства (ТЗ, раздел 5, п. 5). Список и всего."""
-    active = select(SquadMembership.player_id).where(SquadMembership.left_on.is_(None))
-    conditions: list = [Player.id.not_in(active)]
+    """Игроки для страницы «Игроки» (ТЗ, 5 п. 8): поиск по ФИО и фильтр «свободный агент».
+
+    Поиск без учёта регистра по подстроке в любом из частей ФИО; сортировка по ФИО.
+    `free_agent=True` оставляет только игроков без активного членства. Список и всего.
+    """
+    conditions: list = []
+    if free_agent:
+        active = select(SquadMembership.player_id).where(SquadMembership.left_on.is_(None))
+        conditions.append(Player.id.not_in(active))
+    if search is not None and search.strip():
+        pattern = f"%{search.strip().lower()}%"
+        conditions.append(
+            func.lower(Player.last_name).like(pattern)
+            | func.lower(Player.first_name).like(pattern)
+            | func.lower(func.coalesce(Player.middle_name, "")).like(pattern)
+        )
     order = (func.lower(Player.last_name), func.lower(Player.first_name), Player.id)
     items = list(
         await session.scalars(
@@ -415,6 +524,76 @@ async def list_free_agents(
     )
     total = await session.scalar(select(func.count()).select_from(Player).where(*conditions))
     return items, total or 0
+
+
+async def list_free_agents(
+    session: AsyncSession, *, limit: int = DEFAULT_LIMIT, offset: int = 0
+) -> tuple[list[Player], int]:
+    """Свободные агенты: игроки без активного членства (ТЗ, раздел 5, п. 5). Список и всего."""
+    return await list_players(session, free_agent=True, limit=limit, offset=offset)
+
+
+async def get_player_stats_report(session: AsyncSession, player_id: int) -> PlayerStatsReport:
+    """Статистика игрока для страницы игрока (ТЗ, 5 п. 8, 7).
+
+    Итог за всё время, разбивка по сезонам и по турнирам. Учитываются только матчи `finished`
+    без технического результата (`compute_stats`). Турниры упорядочены по сезону и id, сезоны —
+    по дате начала.
+    """
+    raw = await compute_stats(session, player_id=player_id)
+    total = fold(raw).get(player_id, PlayerStats(player_id))
+    tournament_ids = {tournament_id for (_, tournament_id) in raw}
+    tournaments = (
+        {
+            tournament.id: tournament
+            for tournament in await session.scalars(
+                select(Tournament).where(Tournament.id.in_(tournament_ids))
+            )
+        }
+        if tournament_ids
+        else {}
+    )
+    season_ids = {tournament.season_id for tournament in tournaments.values()}
+    seasons = (
+        {
+            season.id: season
+            for season in await session.scalars(select(Season).where(Season.id.in_(season_ids)))
+        }
+        if season_ids
+        else {}
+    )
+
+    ordered_tournaments = sorted(
+        tournaments.values(), key=lambda item: (seasons[item.season_id].start_date, item.id)
+    )
+    by_tournament = [
+        PlayerTournamentStats(tournament, raw[(player_id, tournament.id)])
+        for tournament in ordered_tournaments
+    ]
+
+    per_season: dict[int, PlayerStats] = {}
+    for tournament in tournaments.values():
+        per_season.setdefault(tournament.season_id, PlayerStats(player_id)).add(
+            raw[(player_id, tournament.id)]
+        )
+    by_season = [
+        PlayerSeasonStats(seasons[season_id], per_season[season_id])
+        for season_id in sorted(
+            season_ids, key=lambda item: (seasons[item].start_date, item)
+        )
+    ]
+    return PlayerStatsReport(total, by_season, by_tournament)
+
+
+async def get_home_season(session: AsyncSession) -> Season | None:
+    """Сезон для главной страницы (ТЗ, 5 п. 1): текущий, иначе — последний по дате начала.
+
+    Если сезонов нет вовсе, возвращает None (главная отдаётся с пустыми данными).
+    """
+    season = await session.scalar(select(Season).where(Season.is_current))
+    if season is not None:
+        return season
+    return await session.scalar(select(Season).order_by(Season.start_date.desc(), Season.id.desc()))
 
 
 async def list_seasons(
@@ -450,19 +629,18 @@ async def get_season_tournaments(
     ]
 
 
-async def get_season_awards_overview(
-    session: AsyncSession, season_id: int
+async def _merge_awards(
+    session: AsyncSession,
+    auto_awards: list[awards.AutoAward],
+    manual_awards: list[history.PlayerAward],
 ) -> list[SeasonAward]:
-    """Личные награды сезона одним списком (ТЗ, 5 п. 2, 7).
+    """Собирает личные награды одним списком (ТЗ, 5 п. 2, 7): автоматические и ручные.
 
-    Объединяет автоматические награды (лучший бомбардир, лучший ассистент и лучший по «гол+пас»
-    по завершённым лигам и кубку) и ручные награды админа (`player_award`). В рамках одного
-    турнира автоматические награды идут перед ручными; награды без турнира — в конце. Текст
-    формирует фронтенд.
+    Автоматические награды — лучший бомбардир, лучший ассистент и лучший по «гол+пас» по
+    завершённым лигам и кубку; ручные — записи `player_award`. В рамках одного турнира
+    автоматические награды идут перед ручными, награды без турнира — в конце. Текст формирует
+    фронтенд.
     """
-    auto_awards = await awards.get_season_awards(session, season_id)
-    manual_awards = await history.get_season_awards(session, season_id)
-
     player_ids = {award.player_id for award in auto_awards} | {
         award.player_id for award in manual_awards
     }
@@ -541,6 +719,23 @@ async def get_season_awards_overview(
     return items
 
 
+async def get_season_awards_overview(
+    session: AsyncSession, season_id: int
+) -> list[SeasonAward]:
+    """Личные награды сезона одним списком (ТЗ, 5 п. 2, 7)."""
+    auto_awards = await awards.get_season_awards(session, season_id)
+    manual_awards = await history.get_season_awards(session, season_id)
+    return await _merge_awards(session, auto_awards, manual_awards)
+
+
+async def get_player_awards_overview(
+    session: AsyncSession, player_id: int
+) -> list[SeasonAward]:
+    """Личные награды игрока одним списком (ТЗ, 5 п. 8, 7): автоматические и ручные."""
+    auto_awards = await awards.get_player_awards(session, player_id)
+    manual_awards = await history.get_player_awards(session, player_id)
+    return await _merge_awards(session, auto_awards, manual_awards)
+
 
 # --- Турниры, матчи и команды для публичных страниц (задачи 3.2–3.4) --------------------------
 
@@ -613,16 +808,29 @@ async def get_bracket_matches(session: AsyncSession, tournament_id: int) -> list
 
 
 async def _player_teams(
-    session: AsyncSession, tournament_id: int, player_ids: set[int]
+    session: AsyncSession,
+    player_ids: set[int],
+    *,
+    tournament_id: int | None = None,
+    season_id: int | None = None,
 ) -> dict[int, int]:
-    """Команда игрока в турнире — та, за которую он выходил на поле чаще всего (ТЗ, 7)."""
+    """Команда игрока — та, за которую он выходил на поле чаще всего (ТЗ, 7).
+
+    Фильтр по турниру или сезону: для рейтингов турнира и сезона соответственно.
+    """
     if not player_ids:
         return {}
+    conditions: list = [MatchLineup.player_id.in_(player_ids)]
+    stmt = select(MatchLineup.player_id, MatchLineup.team_id, func.count()).join(
+        Match, Match.id == MatchLineup.match_id
+    )
+    if tournament_id is not None:
+        conditions.append(Match.tournament_id == tournament_id)
+    elif season_id is not None:
+        stmt = stmt.join(Tournament, Tournament.id == Match.tournament_id)
+        conditions.append(Tournament.season_id == season_id)
     rows = await session.execute(
-        select(MatchLineup.player_id, MatchLineup.team_id, func.count())
-        .join(Match, Match.id == MatchLineup.match_id)
-        .where(Match.tournament_id == tournament_id, MatchLineup.player_id.in_(player_ids))
-        .group_by(MatchLineup.player_id, MatchLineup.team_id)
+        stmt.where(*conditions).group_by(MatchLineup.player_id, MatchLineup.team_id)
     )
     best: dict[int, tuple[int, int]] = {}
     for player_id, team_id, count in rows:
@@ -653,7 +861,7 @@ async def get_tournament_leaders(
         if player_ids
         else {}
     )
-    teams_of = await _player_teams(session, tournament_id, player_ids)
+    teams_of = await _player_teams(session, player_ids, tournament_id=tournament_id)
     teams = await load_teams(session, teams_of.values())
 
     def leaders(metric: str) -> list[LeaderLine]:
@@ -670,6 +878,53 @@ async def get_tournament_leaders(
         ]
 
     return TournamentLeaders(leaders("goals"), leaders("assists"), leaders("goal_contributions"))
+
+
+async def get_stats_leaders(
+    session: AsyncSession,
+    metric: str,
+    *,
+    season_id: int | None = None,
+    tournament_id: int | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[LeaderLine]:
+    """Рейтинг игроков по показателю с фильтрами (ТЗ, раздел 7, ``GET /stats/leaders``).
+
+    Место считает `stats.get_leaders` (равные значения делят место, нули не попадают); команда
+    игрока — та, за которую он выходил на поле в этом турнире или сезоне.
+    """
+    ranked = await get_leaders(
+        session,
+        metric,
+        season_id=season_id,
+        tournament_id=tournament_id,
+        limit=limit,
+        offset=offset,
+    )
+    player_ids = {item.player_id for _, item in ranked}
+    players = (
+        {
+            player.id: player
+            for player in await session.scalars(select(Player).where(Player.id.in_(player_ids)))
+        }
+        if player_ids
+        else {}
+    )
+    teams_of = await _player_teams(
+        session, player_ids, tournament_id=tournament_id, season_id=season_id
+    )
+    teams = await load_teams(session, teams_of.values())
+    return [
+        LeaderLine(
+            place,
+            players[item.player_id],
+            teams.get(teams_of.get(item.player_id)),
+            getattr(item, metric),
+            item.games,
+        )
+        for place, item in ranked
+    ]
 
 
 
