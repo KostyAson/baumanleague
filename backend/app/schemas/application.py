@@ -65,3 +65,41 @@ class ApplicationRejectRequest(BaseModel):
     """Отклонение заявки с причиной (ТЗ, 6.3)."""
 
     reason: str = Field(min_length=1)
+
+
+# --- Схемы панели капитана (ТЗ, 6.1–6.3, 6.8; задача 4.10) ------------------------------------
+
+
+class ApplicationCreate(BaseModel):
+    """Подача заявки командой (ТЗ, 6.1; задача 4.10).
+
+    Для `new_player` заполняются ФИО, дата рождения, фото и признак «легионер»; для `return` и
+    `transfer` — `player_id`. Проверки (окно, статус игрока, лимит легионеров) выполняет сервис.
+    """
+
+    type: ApplicationType
+    player_id: int | None = None
+    last_name: str | None = None
+    first_name: str | None = None
+    middle_name: str | None = None
+    birth_date: date | None = None
+    photo_url: str | None = None
+    is_legionnaire: bool = False
+
+
+class LegionnaireSlotOut(BaseModel):
+    """Состояние лимита легионеров команды для интерфейса (ТЗ, 6.8; задача 4.10).
+
+    `can_apply = false` — у команды уже есть легионер или нерассмотренная заявка на легионера,
+    кнопка подачи блокируется.
+    """
+
+    has_legionnaire: bool
+    has_pending_application: bool
+    can_apply: bool
+
+
+class TransferDeclineRequest(BaseModel):
+    """Отказ прежней команды от перехода с необязательным комментарием (ТЗ, 6.3)."""
+
+    comment: str | None = None

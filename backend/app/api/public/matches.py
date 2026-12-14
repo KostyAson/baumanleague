@@ -87,10 +87,8 @@ async def list_matches(
     )
 
 
-@router.get("/{match_id}", response_model=MatchDetail, responses=_MATCH_NOT_FOUND)
-async def get_match_detail(match_id: int, session: SessionDep) -> MatchDetail:
-    """Страница матча (ТЗ, 5 п. 5): команды, счёт, составы, события, судьи и MVP."""
-    detail = await queries.get_match_detail(session, match_id)
+def to_match_detail(detail: queries.MatchDetail) -> MatchDetail:
+    """Представление страницы матча (общее для публичного API и панели судьи, задача 4.11)."""
     match = detail.match
 
     teams: dict[int, Team] = {}
@@ -148,3 +146,10 @@ async def get_match_detail(match_id: int, session: SessionDep) -> MatchDetail:
         lineups=lineups,
         events=events,
     )
+
+
+@router.get("/{match_id}", response_model=MatchDetail, responses=_MATCH_NOT_FOUND)
+async def get_match_detail(match_id: int, session: SessionDep) -> MatchDetail:
+    """Страница матча (ТЗ, 5 п. 5): команды, счёт, составы, события, судьи и MVP."""
+    return to_match_detail(await queries.get_match_detail(session, match_id))
+

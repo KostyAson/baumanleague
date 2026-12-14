@@ -32,7 +32,7 @@ from app.models import (
     User,
     Venue,
 )
-from app.models.enums import MatchStatus, TournamentType
+from app.models.enums import MatchStatus, ProtocolStatus, TournamentType
 from app.services import awards, history
 from app.services.schedule import get_match
 from app.services.seasons import get_season
@@ -1041,4 +1041,164 @@ async def get_match_detail(session: AsyncSession, match_id: int) -> MatchDetail:
         events=event_entries,
         mvp=mvp,
     )
+
+# --- Выборки для панелей капитана и судьи (ТЗ, разделы 4.3, 6.2, 8, 10; задачи 4.9–4.12) --------
+
+
+@dataclass(frozen=True)
+class PlayerSearchRow:
+    """Игрок в поиске для заявок (ТЗ, 6.2): текущая команда или метка «свободный агент».
+
+    Используется панелью капитана (`GET /captain/players/search`): команда и признак
+    «легионер» нужны интерфейсу, чтобы подсказать тип заявки и заблокировать подачу.
+    """
+
+    player: Player
+    team: Team | None
+    is_free_agent: bool
+
+
+async def get_active_squad(session: AsyncSession, team_id: int) -> list[SquadEntry]:
+    """Текущий состав команды: активные членства (`left_on IS NULL`), ТЗ, 5 п. 7.
+
+    Сезон не учитывается: у игрока в каждый момент есть не больше одного активного членства.
+    Сортировка по ФИО игрока.
+    """
+    rows = await session.execute(
+        select(SquadMembership, Player)
+        .join(Player, Player.id == SquadMembership.player_id)
+        .where(
+            SquadMembership.team_id == team_id,
+            SquadMembership.left_on.is_(None),
+        )
+        .order_by(
+            func.lower(Player.last_name),
+            func.lower(Player.first_name),
+            SquadMembership.id,
+        )
+    )
+    return [SquadEntry(membership, player) for membership, player in rows]
+
+
+def _match_day(match: Match) -> date:
+    """Дата матча в часовом поясе лиги (ТЗ, 3.7). Без даты — сегодняшняя."""
+    if match.scheduled_at is None:
+        return date.today()
+    return match.scheduled_at.astimezone(ZoneInfo(settings.timezone)).date()
+
+
+async def get_match_team_squad(
+    session: AsyncSession, match_id: int, team_id: int
+) -> list[SquadEntry]:
+    """Заявка команды на дату матча: из кого выбирать состав (ТЗ, раздел 8).
+
+    Учитываются членства `[joined_on, left_on)`, покрывающие дату матча. Нужна судье
+    и капитану для формы состава (`GET /referee/matches/{id}`, `/captain/matches/{id}/lineup`).
+    """
+    match = await get_match(session, match_id)
+    on = _match_day(match)
+    rows = await session.execute(
+        select(SquadMembership, Player)
+        .join(Player, Player.id == SquadMembership.player_id)
+        .where(
+            SquadMembership.team_id == team_id,
+            SquadMembership.joined_on <= on,
+            (SquadMembership.left_on.is_(None)) | (SquadMembership.left_on > on),
+        )
+        .order_by(
+            func.lower(Player.last_name),
+            func.lower(Player.first_name),
+            SquadMembership.id,
+        )
+    )
+    return [SquadEntry(membership, player) for membership, player in rows]
+
+
+async def list_team_open_matches(
+    session: AsyncSession, team_id: int, *, limit: int = MATCH_PAGE_LIMIT, offset: int = 0
+) -> tuple[list[Match], int]:
+    """Матчи команды с незакрытым протоколом, будущие и прошедшие (ТЗ, 4.3; задача 4.12).
+
+    Сортировка по дате матча (без даты — в конце), затем по id. Возвращает список и всего.
+    """
+    conditions = (
+        (Match.home_team_id == team_id) | (Match.away_team_id == team_id),
+        Match.protocol_status == ProtocolStatus.OPEN,
+    )
+    order = (Match.scheduled_at.asc().nulls_last(), Match.id)
+    items = list(
+        await session.scalars(
+            select(Match).where(*conditions).order_by(*order).limit(limit).offset(offset)
+        )
+    )
+    total = await session.scalar(select(func.count()).select_from(Match).where(*conditions))
+    return items, total or 0
+
+
+async def list_referee_matches(
+    session: AsyncSession, user_id: int, *, limit: int = MATCH_PAGE_LIMIT, offset: int = 0
+) -> tuple[list[Match], int]:
+    """Назначенные судье матчи (ТЗ, раздел 4.3; задача 4.11).
+
+    Сортировка по дате матча (без даты — в конце), затем по id. Возвращает список и всего.
+    """
+    stmt = (
+        select(Match)
+        .join(MatchReferee, MatchReferee.match_id == Match.id)
+        .where(MatchReferee.user_id == user_id)
+    )
+    count_stmt = (
+        select(func.count())
+        .select_from(Match)
+        .join(MatchReferee, MatchReferee.match_id == Match.id)
+        .where(MatchReferee.user_id == user_id)
+    )
+    order = (Match.scheduled_at.asc().nulls_last(), Match.id)
+    items = list(
+        await session.scalars(stmt.order_by(*order).limit(limit).offset(offset))
+    )
+    total = await session.scalar(count_stmt)
+    return items, total or 0
+
+
+async def search_players_for_application(
+    session: AsyncSession,
+    *,
+    search: str | None = None,
+    limit: int = DEFAULT_LIMIT,
+    offset: int = 0,
+) -> tuple[list[PlayerSearchRow], int]:
+    """Поиск игроков для заявок `return` и `transfer` (ТЗ, 6.2; задача 4.10).
+
+    Поиск без учёта регистра по подстроке в любой части ФИО. Для каждого игрока возвращается
+    его текущая команда (по активному членству) или метка «свободный агент». Сортировка по ФИО.
+    """
+    active_team = (
+        select(SquadMembership.player_id, SquadMembership.team_id)
+        .where(SquadMembership.left_on.is_(None))
+        .subquery()
+    )
+    conditions: list = []
+    if search is not None and search.strip():
+        pattern = f"%{search.strip().lower()}%"
+        conditions.append(
+            func.lower(Player.last_name).like(pattern)
+            | func.lower(Player.first_name).like(pattern)
+            | func.lower(func.coalesce(Player.middle_name, "")).like(pattern)
+        )
+    order = (func.lower(Player.last_name), func.lower(Player.first_name), Player.id)
+    rows = await session.execute(
+        select(Player, Team)
+        .outerjoin(active_team, active_team.c.player_id == Player.id)
+        .outerjoin(Team, Team.id == active_team.c.team_id)
+        .where(*conditions)
+        .order_by(*order)
+        .limit(limit)
+        .offset(offset)
+    )
+    items = [
+        PlayerSearchRow(player, team, is_free_agent=team is None) for player, team in rows
+    ]
+    total = await session.scalar(select(func.count()).select_from(Player).where(*conditions))
+    return items, total or 0
 

@@ -234,3 +234,51 @@ class RefereesOut(BaseModel):
 
     match_id: int
     referees: list[RefereeOut]
+
+
+# --- Схемы панелей судьи и капитана (ТЗ, раздел 8, 4.3, 10; задачи 4.11, 4.12) -----------------
+
+
+class SquadCandidatePlayer(BaseModel):
+    """Игрок заявки команды на дату матча: из кого выбирать состав (ТЗ, раздел 8).
+
+    Судья видит составы обеих команд, капитан — состав своей команды.
+    """
+
+    membership_id: int
+    player: PlayerRef
+    shirt_number: int | None = None
+    photo_url: str | None = None
+
+
+class TeamSquadCandidates(BaseModel):
+    """Заявка команды на дату матча (ТЗ, раздел 8): команда и её игроки."""
+
+    team: TeamRef
+    players: list[SquadCandidatePlayer]
+
+
+class RefereeMatchDetail(MatchDetail):
+    """Протокол матча для судьи (ТЗ, раздел 4.3; задача 4.11).
+
+    Дополняет страницу матча заявками обеих команд на дату матча (`squads`), чтобы судья мог
+    выбрать составы, счёт, события, MVP и пенальти.
+    """
+
+    squads: list[TeamSquadCandidates]
+
+
+class CaptainLineupOut(BaseModel):
+    """Состав команды на матч в панели капитана (ТЗ, 4.3; задача 4.12).
+
+    `locked = true` — менять состав нельзя (матч уже начался или протокол закрыт). `available` —
+    игроки команды на дату матча, из кого можно собрать состав.
+    """
+
+    match_id: int
+    team: TeamRef
+    scheduled_at: datetime | None = None
+    protocol_status: ProtocolStatus
+    locked: bool
+    lineup: list[MatchLineupPlayer]
+    available: list[SquadCandidatePlayer]

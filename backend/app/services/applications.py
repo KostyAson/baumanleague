@@ -73,11 +73,16 @@ async def list_applications(
     status: ApplicationStatus | None = None,
     application_type: ApplicationType | None = None,
     team_id: int | None = None,
+    from_team_id: int | None = None,
     season_id: int | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[ApplicationRow], int]:
-    """Список заявок для панели админа (задача 4.6): фильтры и пагинация, свежие сверху."""
+    """Список заявок (задачи 4.6, 4.10): фильтры и пагинация, свежие сверху.
+
+    `team_id` — команда, подавшая заявку; `from_team_id` — прежняя команда (входящие переходы
+    в панели капитана: `GET /captain/transfer-requests`).
+    """
     conditions: list = []
     if status is not None:
         conditions.append(SquadApplication.status == status)
@@ -85,6 +90,8 @@ async def list_applications(
         conditions.append(SquadApplication.type == application_type)
     if team_id is not None:
         conditions.append(SquadApplication.team_id == team_id)
+    if from_team_id is not None:
+        conditions.append(SquadApplication.from_team_id == from_team_id)
     if season_id is not None:
         conditions.append(SquadApplication.season_id == season_id)
 

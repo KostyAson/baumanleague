@@ -9,7 +9,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict
 
-from app.schemas.season import SeasonAward, SeasonListItem, TeamRef, TournamentRef
+from app.schemas.season import PlayerRef, SeasonAward, SeasonListItem, TeamRef, TournamentRef
 from app.schemas.team import TrophyOut
 from app.services.history import HistoryEventType
 
@@ -141,3 +141,21 @@ class CreatedPlayerOut(BaseModel):
 
     player: PlayerAdminOut
     duplicates: list[PlayerAdminOut]
+
+
+# --- Схемы панели капитана (ТЗ, 6.2, 6.8, 10; задача 4.10) -----------------------------------
+
+
+class PlayerSearchItem(BaseModel):
+    """Игрок в поиске для заявок `return` и `transfer` в панели капитана (ТЗ, 6.2; задача 4.10).
+
+    Показываются текущая команда (или метка «свободный агент») и признак «легионер», чтобы
+    интерфейс подсказал нужный тип заявки и заблокировал подачу на легионера (раздел 6.8).
+    """
+
+    player: PlayerRef
+    team: TeamRef | None = None
+    is_free_agent: bool
+    is_legionnaire: bool = False
+    photo_url: str | None = None
+    birth_date: date | None = None

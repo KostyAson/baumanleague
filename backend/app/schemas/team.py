@@ -133,3 +133,34 @@ class TeamAccountOut(BaseModel):
     team_id: int | None = None
     full_name: str | None = None
     is_active: bool
+
+
+# --- Схемы панели капитана (ТЗ, 4.1–4.3, 5 п. 7, 10; задача 4.9) ------------------------------
+
+
+class CaptainSquadPlayer(BaseModel):
+    """Игрок состава команды в панели капитана (ТЗ, 4.3; задача 4.9).
+
+    Признак «легионер» показывается, чтобы интерфейс блокировал подачу заявки на легионера
+    (раздел 6.8): у команды их не больше одного.
+    """
+
+    membership_id: int
+    player: PlayerRef
+    shirt_number: int | None = None
+    photo_url: str | None = None
+    birth_date: date | None = None
+    is_legionnaire: bool = False
+
+
+class CaptainTeamOut(BaseModel):
+    """«Моя команда» в панели капитана (ТЗ, 4.3; задача 4.9): команда, дивизион, капитан, состав."""
+
+    id: int
+    name: str
+    short_name: str
+    logo_url: str | None = None
+    photo_url: str | None = None
+    captain: PlayerRef | None = None
+    division: DivisionRef | None = None
+    players: list[CaptainSquadPlayer]
