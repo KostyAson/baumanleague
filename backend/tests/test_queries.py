@@ -4,11 +4,19 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models import MatchEvent, MatchLineup
-from app.models.enums import EventType, LeftVia, MatchStatus, TournamentStatus, TournamentType
+from app.models import MatchEvent, MatchLineup, MatchReferee, TournamentTeam
+from app.models.enums import (
+    EventType,
+    LeftVia,
+    MatchStatus,
+    TournamentStatus,
+    TournamentType,
+    UserRole,
+)
 from app.services import queries
 from tests.factories import (
     make_award_type,
@@ -20,6 +28,8 @@ from tests.factories import (
     make_season,
     make_team,
     make_tournament,
+    make_user,
+    make_venue,
 )
 
 TZ = ZoneInfo(settings.timezone)
@@ -322,4 +332,167 @@ async def test_get_season_awards_overview_merges_auto_and_manual(
     # Автоматические награды идут раньше ручных в рамках одного турнира
     assert items[-1].source == queries.AwardSource.MANUAL
 
+
+
+
+# --- Турниры, матчи и команды (задачи 3.2–3.4) -----------------------------------------------
+
+
+async def test_load_teams(session: AsyncSession) -> None:
+    a, b = await make_team(session), await make_team(session)
+
+    teams = await queries.load_teams(session, [a.id, b.id, None, a.id])
+    assert set(teams) == {a.id, b.id}
+    assert teams[a.id].name == a.name
+    assert await queries.load_teams(session, []) == {}
+
+
+async def test_list_teams_search_and_pagination(session: AsyncSession) -> None:
+    await make_team(session, name="Альфа")
+    await make_team(session, name="Бета")
+    await make_team(session, name="Гамма")
+
+    items, total = await queries.list_teams(session)
+    assert total == 3
+    assert [team.name for team in items] == ["Альфа", "Бета", "Гамма"]
+
+    items, total = await queries.list_teams(session, search="бет")  # регистр не важен
+    assert total == 1 and items[0].name == "Бета"
+
+    items, total = await queries.list_teams(session, limit=1, offset=1)
+    assert total == 3 and [team.name for team in items] == ["Бета"]
+
+
+async def test_get_team_captain(session: AsyncSession) -> None:
+    team = await make_team(session)
+    captain = await make_player(session)
+    team.captain_player_id = captain.id
+    await session.flush()
+
+    found = await queries.get_team_captain(session, team)
+    assert found is not None and found.id == captain.id
+    assert await queries.get_team_captain(session, await make_team(session)) is None
+
+
+async def test_list_tournament_teams_by_seed(session: AsyncSession) -> None:
+    season = await make_season(session)
+    division = await make_division(session, level=1)
+    first = await make_team(session, name="Первая")
+    second = await make_team(session, name="Вторая")
+    tournament = await make_tournament(session, season, division=division, teams=[first, second])
+    rows = list(
+        await session.scalars(
+            select(TournamentTeam).where(TournamentTeam.tournament_id == tournament.id)
+        )
+    )
+    by_team = {row.team_id: row for row in rows}
+    by_team[second.id].seed = 1
+    by_team[first.id].seed = 2
+    await session.flush()
+
+    entries = await queries.list_tournament_teams(session, tournament.id)
+    assert [entry.team.id for entry in entries] == [second.id, first.id]
+    assert [entry.tournament_team.seed for entry in entries] == [1, 2]
+
+
+async def test_get_bracket_matches_sorted(session: AsyncSession) -> None:
+    season = await make_season(session)
+    a, b, c, d = [await make_team(session) for _ in range(4)]
+    cup = await make_tournament(session, season, type=TournamentType.CUP, teams=[a, b, c, d])
+    second_slot = await make_match(session, cup, a, b, round=1, bracket_slot=2)
+    first_slot = await make_match(session, cup, c, d, round=1, bracket_slot=1)
+    final = await make_match(session, cup, None, None, round=2, bracket_slot=1)
+
+    matches = await queries.get_bracket_matches(session, cup.id)
+    assert [match.id for match in matches] == [first_slot.id, second_slot.id, final.id]
+
+
+
+async def test_get_tournament_leaders(session: AsyncSession) -> None:
+    season = await make_season(session)
+    division = await make_division(session, level=1)
+    home, away = await make_team(session), await make_team(session)
+    league = await make_tournament(session, season, division=division, teams=[home, away])
+    scorer = await make_player(session, last_name="Голев")
+    assister = await make_player(session, last_name="Пасов")
+    match = await make_match(session, league, home, away, home_score=1, away_score=0)
+    session.add_all(
+        [
+            MatchLineup(match_id=match.id, player_id=scorer.id, team_id=home.id),
+            MatchLineup(match_id=match.id, player_id=assister.id, team_id=home.id),
+            MatchEvent(
+                match_id=match.id,
+                team_id=home.id,
+                type=EventType.GOAL,
+                player_id=scorer.id,
+                assist_player_id=assister.id,
+            ),
+        ]
+    )
+    await session.flush()
+
+    leaders = await queries.get_tournament_leaders(session, league.id)
+    assert [line.player.id for line in leaders.goals] == [scorer.id]
+    assert leaders.goals[0].value == 1 and leaders.goals[0].place == 1
+    assert leaders.goals[0].team is not None and leaders.goals[0].team.id == home.id
+    assert [line.player.id for line in leaders.assists] == [assister.id]
+    assert {line.player.id for line in leaders.goal_contributions} == {scorer.id, assister.id}
+
+
+async def test_collect_match_rows(session: AsyncSession, world: World) -> None:
+    venue = await make_venue(session)
+    world.m1.venue_id = venue.id
+    await session.flush()
+
+    rows = await queries.collect_match_rows(session, [world.m1, world.m2])
+    assert [row.match.id for row in rows] == [world.m1.id, world.m2.id]
+    assert rows[0].tournament.id == world.league.id
+    assert rows[0].home_team is not None and rows[0].home_team.id == world.a.id
+    assert rows[0].venue is not None and rows[0].venue.id == venue.id
+    assert rows[1].venue is None
+    assert await queries.collect_match_rows(session, []) == []
+
+
+async def test_get_match_detail(session: AsyncSession) -> None:
+    season = await make_season(session)
+    home, away = await make_team(session), await make_team(session)
+    league = await make_tournament(session, season, teams=[home, away])
+    venue = await make_venue(session)
+    referee = await make_user(session, role=UserRole.REFEREE)
+    scorer = await make_player(session)
+    goalkeeper = await make_player(session)
+    mvp = await make_player(session)
+    match = await make_match(session, league, home, away, home_score=1, away_score=0)
+    match.venue_id = venue.id
+    match.mvp_player_id = mvp.id
+    session.add_all(
+        [
+            MatchLineup(
+                match_id=match.id, player_id=goalkeeper.id, team_id=home.id, is_goalkeeper=True
+            ),
+            MatchLineup(match_id=match.id, player_id=scorer.id, team_id=home.id),
+            MatchReferee(match_id=match.id, user_id=referee.id),
+            MatchEvent(
+                match_id=match.id,
+                team_id=home.id,
+                type=EventType.GOAL,
+                player_id=scorer.id,
+                minute=7,
+            ),
+        ]
+    )
+    await session.flush()
+
+    detail = await queries.get_match_detail(session, match.id)
+    assert detail.match.id == match.id
+    assert detail.tournament.id == league.id
+    assert detail.home_team is not None and detail.home_team.id == home.id
+    assert detail.away_team is not None and detail.away_team.id == away.id
+    assert detail.venue is not None and detail.venue.id == venue.id
+    assert [user.id for user in detail.referees] == [referee.id]
+    assert detail.mvp is not None and detail.mvp.id == mvp.id
+    assert {entry.player.id for entry in detail.lineups} == {goalkeeper.id, scorer.id}
+    assert detail.events[0].player.id == scorer.id
+    assert detail.events[0].event.minute == 7
+    assert detail.events[0].assist is None
 
