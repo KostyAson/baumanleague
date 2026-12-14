@@ -89,3 +89,55 @@ class HistoryEventOut(BaseModel):
     type: HistoryEventType
     from_team: TeamRef | None = None
     to_team: TeamRef | None = None
+
+
+# --- Схемы панели админа (ТЗ, 4.3, 6.2, 6.8, 6.10; задача 4.5) -------------------------------
+
+
+class PlayerAdminOut(BaseModel):
+    """Игрок в панели админа (задача 4.5): включает признак «легионер»."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    last_name: str
+    first_name: str
+    middle_name: str | None = None
+    birth_date: date | None = None
+    photo_url: str | None = None
+    is_legionnaire: bool
+    external_id: str | None = None
+
+
+class PlayerCreate(BaseModel):
+    """Создание игрока админом без заявки. Дубли по ФИО и дате рождения не блокируют создание."""
+
+    last_name: str
+    first_name: str
+    middle_name: str | None = None
+    birth_date: date | None = None
+    photo_url: str | None = None
+    is_legionnaire: bool = False
+    external_id: str | None = None
+
+
+class PlayerUpdate(BaseModel):
+    """Правка ФИО и даты рождения игрока. Признак «легионер» меняется отдельным эндпоинтом."""
+
+    last_name: str | None = None
+    first_name: str | None = None
+    middle_name: str | None = None
+    birth_date: date | None = None
+
+
+class LegionnaireUpdate(BaseModel):
+    """Изменение признака «легионер» (ТЗ, 6.8)."""
+
+    is_legionnaire: bool
+
+
+class CreatedPlayerOut(BaseModel):
+    """Созданный игрок и найденные возможные дубли (ТЗ, 6.2)."""
+
+    player: PlayerAdminOut
+    duplicates: list[PlayerAdminOut]

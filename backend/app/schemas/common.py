@@ -39,3 +39,9 @@ class ErrorResponse(BaseModel):
     """Единый формат ошибки (ТЗ, раздел 10): ``{"detail": {"code": ..., "message": ...}}``."""
 
     detail: ErrorDetail
+
+
+class MediaFileOut(BaseModel):
+    """Результат загрузки изображения: публичный URL файла (ТЗ, 6.10)."""
+
+    url: str

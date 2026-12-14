@@ -6,7 +6,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import EventType, MatchStatus, ProtocolStatus, TechnicalResult
 from app.schemas.season import PlayerRef, TeamRef, TournamentRef
@@ -107,3 +107,130 @@ class MatchDetail(BaseModel):
     referees: list[RefereeOut]
     lineups: list[MatchTeamLineup]
     events: list[MatchEventOut]
+
+
+# --- Схемы панели админа (ТЗ, 3.7, 8, 10; задачи 4.7, 4.8) -------------------------------------
+
+
+class MatchCreate(BaseModel):
+    """Ручное создание матча админом. Команды необязательны (в кубке соперник может быть неизвестен)."""
+
+    tournament_id: int
+    round: int = Field(ge=1)
+    home_team_id: int | None = None
+    away_team_id: int | None = None
+    scheduled_at: datetime | None = None
+    venue_id: int | None = None
+    external_id: str | None = None
+
+
+class MatchUpdate(BaseModel):
+    """Правка матча: дата, площадка, тур. `null` очищает значение (ТЗ, 3.7)."""
+
+    scheduled_at: datetime | None = None
+    venue_id: int | None = None
+    round: int | None = Field(default=None, ge=1)
+
+
+class MatchAdminOut(BaseModel):
+    """Матч в панели админа (задачи 4.7, 4.8)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tournament_id: int
+    round: int
+    bracket_slot: int | None = None
+    home_team_id: int | None = None
+    away_team_id: int | None = None
+    scheduled_at: datetime | None = None
+    venue_id: int | None = None
+    status: MatchStatus
+    protocol_status: ProtocolStatus
+    home_score: int | None = None
+    away_score: int | None = None
+    home_penalties: int | None = None
+    away_penalties: int | None = None
+    technical_result: TechnicalResult | None = None
+    mvp_player_id: int | None = None
+    referee_name: str | None = None
+    external_id: str | None = None
+
+
+class ScheduleGenerateRequest(BaseModel):
+    """Генерация расписания лиги (ТЗ, 3.7)."""
+
+    start_at: datetime | None = None
+    interval_days: int = Field(default=7, ge=1)
+    replace: bool = False
+
+
+class PostponeRequest(BaseModel):
+    """Перенос матча с необязательной новой датой (ТЗ, 3.7)."""
+
+    scheduled_at: datetime | None = None
+
+
+class BracketSlotUpdate(BaseModel):
+    """Ручная правка пары в сетке кубка (ТЗ, 3.4). `null` очищает сторону."""
+
+    home_team_id: int | None = None
+    away_team_id: int | None = None
+
+
+class LineupPlayerInput(BaseModel):
+    """Игрок состава на матч: номер и отметка вратаря (ТЗ, раздел 8)."""
+
+    player_id: int
+    shirt_number: int | None = None
+    is_goalkeeper: bool = False
+
+
+class LineupUpdate(BaseModel):
+    """Полная замена состава одной команды (ТЗ, раздел 8)."""
+
+    players: list[LineupPlayerInput]
+
+
+class MatchEventInput(BaseModel):
+    """Событие матча (ТЗ, раздел 8)."""
+
+    type: EventType
+    player_id: int
+    assist_player_id: int | None = None
+    minute: int | None = Field(default=None, ge=1, le=60)
+
+
+class EventsUpdate(BaseModel):
+    """Полная замена событий матча (ТЗ, раздел 8)."""
+
+    events: list[MatchEventInput]
+
+
+class ResultUpdate(BaseModel):
+    """Счёт, пенальти и MVP матча (ТЗ, раздел 8)."""
+
+    home_score: int = Field(ge=0)
+    away_score: int = Field(ge=0)
+    home_penalties: int | None = Field(default=None, ge=0)
+    away_penalties: int | None = Field(default=None, ge=0)
+    mvp_player_id: int | None = None
+
+
+class TechnicalResultUpdate(BaseModel):
+    """Технический результат или его снятие (`null`) (ТЗ, 3.6)."""
+
+    technical_result: TechnicalResult | None = None
+
+
+class RefereesUpdate(BaseModel):
+    """Полная замена списка судей матча (ТЗ, 4.3)."""
+
+    referee_ids: list[int]
+
+
+class RefereesOut(BaseModel):
+    """Назначенные судьи матча (задача 4.8)."""
+
+    match_id: int
+    referees: list[RefereeOut]

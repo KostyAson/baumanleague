@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
@@ -419,4 +419,40 @@ async def get_season_awards(session: AsyncSession, season_id: int) -> list[Playe
             .order_by(PlayerAward.award_type_id, PlayerAward.id)
         )
     )
+
+
+async def list_player_awards(
+    session: AsyncSession,
+    *,
+    season_id: int | None = None,
+    player_id: int | None = None,
+    tournament_id: int | None = None,
+    team_id: int | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[PlayerAward], int]:
+    """Список ручных наград игроков для панели админа (ТЗ, 7; задача 4.8)."""
+    conditions: list = []
+    if season_id is not None:
+        conditions.append(PlayerAward.season_id == season_id)
+    if player_id is not None:
+        conditions.append(PlayerAward.player_id == player_id)
+    if tournament_id is not None:
+        conditions.append(PlayerAward.tournament_id == tournament_id)
+    if team_id is not None:
+        conditions.append(PlayerAward.team_id == team_id)
+
+    items = list(
+        await session.scalars(
+            select(PlayerAward)
+            .where(*conditions)
+            .order_by(PlayerAward.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    total = await session.scalar(
+        select(func.count()).select_from(PlayerAward).where(*conditions)
+    )
+    return items, total or 0
 

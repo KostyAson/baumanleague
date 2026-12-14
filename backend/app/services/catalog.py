@@ -190,6 +190,22 @@ async def get_award_type(session: AsyncSession, award_type_id: int) -> AwardType
     return award_type
 
 
+async def list_award_types(
+    session: AsyncSession, *, limit: int = 20, offset: int = 0
+) -> tuple[list[AwardType], int]:
+    """Список типов наград для панели админа (ТЗ, 7): по названию, с пагинацией."""
+    items = list(
+        await session.scalars(
+            select(AwardType)
+            .order_by(func.lower(AwardType.name), AwardType.id)
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    total = await session.scalar(select(func.count()).select_from(AwardType))
+    return items, total or 0
+
+
 async def _ensure_award_type_name_free(
     session: AsyncSession, name: str, *, exclude_id: int | None = None
 ) -> None:

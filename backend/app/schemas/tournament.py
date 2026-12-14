@@ -4,7 +4,7 @@
 основным метрикам. Признак «легионер» и другие закрытые данные не показываются (ТЗ, раздел 14).
 """
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import MatchStatus, TournamentStatus, TournamentType
 from app.schemas.season import DivisionRef, PlayerRef, TeamRef
@@ -92,3 +92,89 @@ class TournamentStats(BaseModel):
     goals: list[LeaderEntry]
     assists: list[LeaderEntry]
     goal_contributions: list[LeaderEntry]
+
+
+# --- Схемы панели админа (ТЗ, 3.3–3.5, 10; задача 4.7) ----------------------------------------
+
+
+class TournamentCreate(BaseModel):
+    """Создание турнира: лига, кубок или суперкубок (ТЗ, 3.3–3.5)."""
+
+    season_id: int
+    type: TournamentType
+    division_id: int | None = None
+    name: str | None = None
+    rounds_count: int = Field(default=1, ge=1)
+    external_id: str | None = None
+
+
+class TournamentUpdate(BaseModel):
+    """Правка турнира: название, число кругов и статус (ТЗ, 2.1)."""
+
+    name: str | None = None
+    rounds_count: int | None = Field(default=None, ge=1)
+    status: TournamentStatus | None = None
+
+
+class TournamentAdminOut(BaseModel):
+    """Турнир в панели админа (задача 4.7)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    season_id: int
+    type: TournamentType
+    division_id: int | None = None
+    name: str
+    rounds_count: int
+    status: TournamentStatus
+    winner_team_id: int | None = None
+    external_id: str | None = None
+
+
+class TournamentTeamCreate(BaseModel):
+    """Добавление команды в турнир (ТЗ, 3.3, 3.4)."""
+
+    team_id: int
+    seed: int | None = None
+    has_bye: bool = False
+    tiebreak_override: int | None = None
+
+
+class TournamentTeamUpdate(BaseModel):
+    """Правка участия: посев, проход без игры, ручной тай-брейк (ТЗ, 3.3, 3.4)."""
+
+    seed: int | None = None
+    has_bye: bool = False
+    tiebreak_override: int | None = None
+
+
+class TournamentTeamAdminOut(BaseModel):
+    """Участник турнира в панели админа (задача 4.7)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    tournament_id: int
+    team_id: int
+    seed: int | None = None
+    has_bye: bool
+    tiebreak_override: int | None = None
+
+
+class TournamentAdminDetail(TournamentAdminOut):
+    """Страница турнира в панели админа: турнир и его участники."""
+
+    teams: list[TournamentTeamAdminOut]
+
+
+class SupercupParticipantsUpdate(BaseModel):
+    """Ручная правка участников суперкубка (ТЗ, 3.5)."""
+
+    home_team_id: int
+    away_team_id: int
+
+
+class WinnerUpdate(BaseModel):
+    """Ручное назначение победителя турнира (ТЗ, 2.11)."""
+
+    team_id: int

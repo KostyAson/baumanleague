@@ -1,12 +1,14 @@
 """Заявки на игроков: подача, отмена, поиск дублей (ТЗ, разделы 6.1–6.3, 6.8)."""
 
+from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
-from app.models import SquadApplication
+from app.models import Player, Season, SquadApplication, Team
 from app.models.enums import (
     UNRESOLVED_APPLICATION_STATUSES,
     ApplicationStatus,
@@ -23,11 +25,80 @@ from app.services.squads import (
 )
 
 
+@dataclass(frozen=True)
+class ApplicationRow:
+    """Заявка с сезоном, командой, прежней командой и игроком (для панели админа, задача 4.6)."""
+
+    application: SquadApplication
+    season: Season
+    team: Team
+    from_team: Team | None
+    player: Player | None
+
+
+def _application_rows_query():
+    """Заявки с присоединёнными сезоном, командой, прежней командой и игроком."""
+    from_team = aliased(Team)
+    return (
+        select(SquadApplication, Season, Team, from_team, Player)
+        .join(Season, Season.id == SquadApplication.season_id)
+        .join(Team, Team.id == SquadApplication.team_id)
+        .outerjoin(from_team, from_team.id == SquadApplication.from_team_id)
+        .outerjoin(Player, Player.id == SquadApplication.player_id)
+    )
+
+
 async def get_application(session: AsyncSession, application_id: int) -> SquadApplication:
     application = await session.get(SquadApplication, application_id)
     if application is None:
         raise NotFoundError("Заявка не найдена", code="APPLICATION_NOT_FOUND")
     return application
+
+
+async def get_application_row(session: AsyncSession, application_id: int) -> ApplicationRow:
+    """Заявка со связанными сущностями для страницы заявки в панели админа (задача 4.6)."""
+    row = (
+        await session.execute(
+            _application_rows_query().where(SquadApplication.id == application_id)
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("Заявка не найдена", code="APPLICATION_NOT_FOUND")
+    return ApplicationRow(*row)
+
+
+async def list_applications(
+    session: AsyncSession,
+    *,
+    status: ApplicationStatus | None = None,
+    application_type: ApplicationType | None = None,
+    team_id: int | None = None,
+    season_id: int | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[ApplicationRow], int]:
+    """Список заявок для панели админа (задача 4.6): фильтры и пагинация, свежие сверху."""
+    conditions: list = []
+    if status is not None:
+        conditions.append(SquadApplication.status == status)
+    if application_type is not None:
+        conditions.append(SquadApplication.type == application_type)
+    if team_id is not None:
+        conditions.append(SquadApplication.team_id == team_id)
+    if season_id is not None:
+        conditions.append(SquadApplication.season_id == season_id)
+
+    rows = await session.execute(
+        _application_rows_query()
+        .where(*conditions)
+        .order_by(SquadApplication.created_at.desc(), SquadApplication.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    total = await session.scalar(
+        select(func.count()).select_from(SquadApplication).where(*conditions)
+    )
+    return [ApplicationRow(*row) for row in rows], total or 0
 
 
 async def _submit_new_player(

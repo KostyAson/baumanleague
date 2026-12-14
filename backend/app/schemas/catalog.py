@@ -49,3 +49,27 @@ class VenueUpdate(BaseModel):
 
     name: str | None = None
     address: str | None = None
+
+
+# --- Типы наград (ТЗ, 7; задача 4.8) ----------------------------------------------------------
+
+
+class AwardTypeOut(BaseModel):
+    """Тип личной награды в панели админа (ТЗ, 7)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class AwardTypeCreate(BaseModel):
+    """Создание типа награды. Название уникально."""
+
+    name: str
+
+
+class AwardTypeUpdate(BaseModel):
+    """Правка названия типа награды."""
+
+    name: str

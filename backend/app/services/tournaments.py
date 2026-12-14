@@ -4,11 +4,11 @@
 пишется в аудит.
 """
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Division, Team, Tournament, TournamentTeam
+from app.models import Division, Match, PlayerAward, Team, Tournament, TournamentTeam
 from app.models.enums import TournamentStatus, TournamentType
 from app.services.audit import log_action
 from app.services.seasons import get_season
@@ -25,6 +25,39 @@ async def get_tournament(session: AsyncSession, tournament_id: int) -> Tournamen
     if tournament is None:
         raise NotFoundError("Турнир не найден", code="TOURNAMENT_NOT_FOUND")
     return tournament
+
+
+async def list_tournaments(
+    session: AsyncSession,
+    *,
+    season_id: int | None = None,
+    tournament_type: TournamentType | None = None,
+    division_id: int | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[Tournament], int]:
+    """Список турниров для панели админа (ТЗ, 3.3–3.5): фильтры и пагинация."""
+    conditions: list = []
+    if season_id is not None:
+        conditions.append(Tournament.season_id == season_id)
+    if tournament_type is not None:
+        conditions.append(Tournament.type == tournament_type)
+    if division_id is not None:
+        conditions.append(Tournament.division_id == division_id)
+
+    items = list(
+        await session.scalars(
+            select(Tournament)
+            .where(*conditions)
+            .order_by(Tournament.season_id.desc(), Tournament.id)
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    total = await session.scalar(
+        select(func.count()).select_from(Tournament).where(*conditions)
+    )
+    return items, total or 0
 
 
 async def _get_division(session: AsyncSession, division_id: int) -> Division:
@@ -207,6 +240,39 @@ async def update_tournament(
     await session.flush()
     await log_action(session, actor_id, "tournament.update", "tournament", tournament.id, diff)
     return tournament
+
+
+async def delete_tournament(
+    session: AsyncSession, tournament_id: int, *, actor_id: int | None = None
+) -> None:
+    """Удаление турнира (задача 4.7). Запрещено, если есть матчи или личные награды."""
+    tournament = await get_tournament(session, tournament_id)
+    if (
+        await session.scalar(
+            select(Match.id).where(Match.tournament_id == tournament.id).limit(1)
+        )
+        is not None
+    ):
+        raise ConflictError("TOURNAMENT_NOT_EMPTY", "В турнире уже есть матчи")
+    if (
+        await session.scalar(
+            select(PlayerAward.id).where(PlayerAward.tournament_id == tournament.id).limit(1)
+        )
+        is not None
+    ):
+        raise ConflictError("IN_USE", "Турнир упоминается в личных наградах")
+
+    info = {
+        "season_id": tournament.season_id,
+        "type": tournament.type.value,
+        "name": tournament.name,
+    }
+    await session.execute(
+        delete(TournamentTeam).where(TournamentTeam.tournament_id == tournament.id)
+    )
+    await session.delete(tournament)
+    await session.flush()
+    await log_action(session, actor_id, "tournament.delete", "tournament", tournament_id, info)
 
 
 # --- Участники турнира (ТЗ, 3.3, 3.4) ---------------------------------------------------------

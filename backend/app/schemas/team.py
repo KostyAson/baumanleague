@@ -75,3 +75,61 @@ class TeamMatches(BaseModel):
 
     recent: list[MatchListItem]
     upcoming: list[MatchListItem]
+
+
+# --- Схемы панели админа (ТЗ, 4.1, 4.2, 6.10, 10; задача 4.4) --------------------------------
+
+
+class TeamCreate(BaseModel):
+    """Создание команды. Аккаунт капитана создаётся автоматически в одной транзакции (ТЗ, 4.1)."""
+
+    name: str
+    short_name: str
+    captain_player_id: int | None = None
+    external_id: str | None = None
+
+
+class TeamUpdate(BaseModel):
+    """Правка команды админом: название и короткое название (задача 4.4)."""
+
+    name: str | None = None
+    short_name: str | None = None
+
+
+class TeamCaptainUpdate(BaseModel):
+    """Назначение, смена или снятие (`player_id = null`) капитана команды (ТЗ, 4.2)."""
+
+    player_id: int | None = None
+
+
+class TeamAdminOut(BaseModel):
+    """Команда в панели админа (задача 4.4)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    short_name: str
+    logo_url: str | None = None
+    photo_url: str | None = None
+    captain_player_id: int | None = None
+    external_id: str | None = None
+
+
+class CreatedTeamOut(TeamAdminOut):
+    """Созданная команда и учётные данные аккаунта (показываются один раз)."""
+
+    login: str
+    password: str
+
+
+class TeamAccountOut(BaseModel):
+    """Аккаунт команды (роль `captain`) в панели админа (задача 4.4)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    login: str
+    team_id: int | None = None
+    full_name: str | None = None
+    is_active: bool

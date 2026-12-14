@@ -18,7 +18,7 @@ from app.models import Match, TournamentTeam
 from app.models.enums import MatchStatus, ProtocolStatus, TournamentType
 from app.services.audit import log_action
 from app.services.catalog import get_venue
-from app.services.tournaments import get_tournament
+from app.services.tournaments import get_tournament, get_tournament_team
 
 DEFAULT_INTERVAL_DAYS = 7
 
@@ -79,6 +79,64 @@ async def get_match(session: AsyncSession, match_id: int) -> Match:
     match = await session.get(Match, match_id)
     if match is None:
         raise NotFoundError("Матч не найден", code="MATCH_NOT_FOUND")
+    return match
+
+
+async def create_match(
+    session: AsyncSession,
+    *,
+    tournament_id: int,
+    round: int,
+    home_team_id: int | None = None,
+    away_team_id: int | None = None,
+    scheduled_at: datetime | None = None,
+    venue_id: int | None = None,
+    external_id: str | None = None,
+    actor_id: int | None = None,
+) -> Match:
+    """Ручное создание матча админом (ТЗ, 3.7; задача 4.7).
+
+    Турнир и тур обязательны. Команды необязательны (в кубке соперник может быть ещё
+    неизвестен), но если указаны — должны участвовать в турнире и различаться.
+    """
+    tournament = await get_tournament(session, tournament_id)
+    if not isinstance(round, int) or round < 1:
+        raise AppError("VALIDATION_ERROR", "Тур должен быть не меньше 1")
+    if home_team_id is not None and home_team_id == away_team_id:
+        raise AppError("VALIDATION_ERROR", "Команды в матче должны различаться")
+    for team_id in (home_team_id, away_team_id):
+        if team_id is not None:
+            await get_tournament_team(session, tournament.id, team_id)
+    if venue_id is not None:
+        await get_venue(session, venue_id)
+    if scheduled_at is not None and not isinstance(scheduled_at, datetime):
+        raise AppError("VALIDATION_ERROR", "Дата матча указана неверно")
+
+    match = Match(
+        tournament_id=tournament.id,
+        round=round,
+        home_team_id=home_team_id,
+        away_team_id=away_team_id,
+        scheduled_at=scheduled_at,
+        venue_id=venue_id,
+        status=MatchStatus.SCHEDULED,
+        external_id=external_id,
+    )
+    session.add(match)
+    await session.flush()
+    await log_action(
+        session,
+        actor_id,
+        "match.create",
+        "match",
+        match.id,
+        {
+            "tournament_id": tournament.id,
+            "round": round,
+            "home_team_id": home_team_id,
+            "away_team_id": away_team_id,
+        },
+    )
     return match
 
 
