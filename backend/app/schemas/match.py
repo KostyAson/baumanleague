@@ -167,6 +167,34 @@ class MatchAdminOut(BaseModel):
     external_id: str | None = None
 
 
+class MatchAdminListItem(MatchListItem):
+    """Матч в списке панели админа (задача 3.4): строка расписания плюс протокол и судья.
+
+    `referee` — назначенный на матч судья (первый по id) или `referee_name` архивного матча.
+    """
+
+    protocol_status: ProtocolStatus
+    referee_name: str | None = None
+    referee: RefereeOut | None = None
+
+
+class MatchAdminDetail(MatchAdminOut):
+    """Карточка матча в панели админа (задача 3.4): матч, судьи, составы, события.
+
+    Формат совпадает со страницей матча (`MatchDetail`) плюс поля панели админа
+    (`tournament_id`, `mvp_player_id`, `external_id`).
+    """
+
+    tournament: TournamentRef
+    home_team: TeamRef | None = None
+    away_team: TeamRef | None = None
+    venue: VenueRef | None = None
+    mvp: PlayerRef | None = None
+    referees: list[RefereeOut]
+    lineups: list[MatchTeamLineup]
+    events: list[MatchEventOut]
+
+
 class ScheduleGenerateRequest(BaseModel):
     """Генерация расписания лиги (ТЗ, 3.7)."""
 

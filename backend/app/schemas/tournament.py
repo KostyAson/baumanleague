@@ -50,9 +50,11 @@ class StandingRowOut(BaseModel):
 class BracketMatchOut(BaseModel):
     """Матч сетки кубка (ТЗ, 3.4). Пустой слот — соперник ещё не определён.
 
-    Матч со статусом `cancelled` и одной командой — проход без игры.
+    Матч со статусом `cancelled` и одной командой — проход без игры. `id` нужен панели админа,
+    чтобы вызвать `PUT /admin/matches/{id}/bracket-slot` прямо из сетки (задача 3.5).
     """
 
+    id: int
     slot: int
     home_team: TeamRef | None = None
     away_team: TeamRef | None = None

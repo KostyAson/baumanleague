@@ -10,12 +10,12 @@
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Match, TournamentTeam
-from app.models.enums import MatchStatus, ProtocolStatus, TournamentType
+from app.models import Match, MatchEvent, MatchLineup, MatchReferee, Tournament, TournamentTeam
+from app.models.enums import MatchStatus, ProtocolStatus, TournamentStatus, TournamentType
 from app.services.audit import log_action
 from app.services.catalog import get_venue
 from app.services.tournaments import get_tournament, get_tournament_team
@@ -290,3 +290,44 @@ async def cancel_match(
     await session.flush()
     await log_action(session, actor_id, "match.cancel", "match", match.id)
     return match
+
+
+async def delete_match(
+    session: AsyncSession, match_id: int, *, actor_id: int | None = None
+) -> None:
+    """Удаление матча (ТЗ, 3.7; задача 3.8). Только пустой запланированный матч.
+
+    Нельзя удалить матч с закрытым протоколом (`PROTOCOL_CLOSED`), матч завершённого турнира
+    (`TOURNAMENT_FINISHED`) и матч сетки кубка, когда первый раунд уже начался
+    (`BRACKET_LOCKED`). Составы, события и назначения судей удаляются каскадом БД (ТЗ, 9).
+    """
+    match = await get_match(session, match_id)
+    _ensure_protocol_open(match)
+    tournament = await session.get(Tournament, match.tournament_id)
+    if tournament is None:
+        raise NotFoundError("Турнир не найден", code="TOURNAMENT_NOT_FOUND")
+    if tournament.status == TournamentStatus.FINISHED:
+        raise ConflictError("TOURNAMENT_FINISHED", "Турнир уже завершён: матч удалить нельзя")
+    if tournament.type == TournamentType.CUP and match.bracket_slot is not None:
+        # Отложенный импорт: bracket импортирует schedule (get_match).
+        from app.services.bracket import _bracket_locked
+
+        if await _bracket_locked(session, tournament.id):
+            raise ConflictError("BRACKET_LOCKED", "Первый раунд уже начался")
+
+    info = {
+        "tournament_id": match.tournament_id,
+        "round": match.round,
+        "bracket_slot": match.bracket_slot,
+        "home_team_id": match.home_team_id,
+        "away_team_id": match.away_team_id,
+        "status": match.status.value,
+    }
+    # Составы, события и судьи удаляются каскадом БД (ТЗ, 9); явное удаление не зависит от того,
+    # включён ли каскад в конкретной БД.
+    await session.execute(delete(MatchLineup).where(MatchLineup.match_id == match.id))
+    await session.execute(delete(MatchEvent).where(MatchEvent.match_id == match.id))
+    await session.execute(delete(MatchReferee).where(MatchReferee.match_id == match.id))
+    await session.delete(match)
+    await session.flush()
+    await log_action(session, actor_id, "match.delete", "match", match_id, info)

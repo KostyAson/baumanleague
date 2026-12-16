@@ -13,6 +13,7 @@ from app.models.enums import (
     EventType,
     LeftVia,
     MatchStatus,
+    ProtocolStatus,
     TournamentStatus,
     TournamentType,
     UserRole,
@@ -651,3 +652,89 @@ async def test_get_stats_leaders_with_team(session: AsyncSession, world: World) 
     assert by_season[0].player.id == scorer.id
     assert by_season[0].team is not None and by_season[0].team.id == world.a.id
 
+# --- Выборки панели админа (этап 3 fix_plan: 3.1–3.4) ---------------------------------------
+
+
+async def test_list_admin_teams_with_account_captain_and_search(session: AsyncSession) -> None:
+    team_a = await make_team(session, name="Альфа")
+    team_b = await make_team(session, name="Бета")
+    captain = await make_player(session)
+    team_a.captain_player_id = captain.id
+    await session.flush()
+    account = await make_user(session, login="team-alfa", role=UserRole.CAPTAIN, team=team_a)
+
+    rows, total = await queries.list_admin_teams(session)
+    assert total == 2
+    assert [row.team.name for row in rows] == ["Альфа", "Бета"]
+    assert rows[0].account is not None and rows[0].account.id == account.id
+    assert rows[0].captain is not None and rows[0].captain.id == captain.id
+    assert rows[1].account is None and rows[1].captain is None
+
+    found, found_total = await queries.list_admin_teams(session, search="альф")
+    assert found_total == 1 and found[0].team.id == team_a.id
+    assert team_b.id != team_a.id
+
+
+async def test_list_team_memberships_for_season_includes_closed(
+    session: AsyncSession, world: World
+) -> None:
+    player = await make_player(session)
+    active = await make_membership(session, player, world.a, world.season)
+    closed = await make_membership(
+        session,
+        await make_player(session),
+        world.a,
+        world.season,
+        joined_on=world.season.start_date,
+        left_on=world.season.end_date,
+        left_via=LeftVia.SEASON_END,
+    )
+
+    entries = await queries.list_team_memberships_for_season(session, world.a.id, world.season.id)
+    membership_ids = {entry.membership.id for entry in entries}
+    assert {active.id, closed.id} <= membership_ids
+    assert all(entry.membership.team_id == world.a.id for entry in entries)
+
+
+async def test_list_admin_players_filters(session: AsyncSession, world: World) -> None:
+    in_team = await make_player(session, last_name="Командный", is_legionnaire=True)
+    await make_membership(session, in_team, world.a, world.season)
+    free = await make_player(session, last_name="Свободный")
+
+    rows, total = await queries.list_admin_players(session)
+    assert total == 2
+    by_id = {row.player.id: row for row in rows}
+    assert by_id[in_team.id].team is not None and by_id[in_team.id].team.id == world.a.id
+    assert by_id[free.id].team is None
+
+    team_rows, team_total = await queries.list_admin_players(session, team_id=world.a.id)
+    assert team_total == 1 and team_rows[0].player.id == in_team.id
+
+    free_rows, free_total = await queries.list_admin_players(session, free_agent=True)
+    assert free_total == 1 and free_rows[0].player.id == free.id
+
+    legionnaire_rows, legionnaire_total = await queries.list_admin_players(session, legionnaire=True)
+    assert legionnaire_total == 1 and legionnaire_rows[0].player.id == in_team.id
+
+    not_legionnaire_rows, not_legionnaire_total = await queries.list_admin_players(
+        session, legionnaire=False
+    )
+    assert not_legionnaire_total == 1 and not_legionnaire_rows[0].player.id == free.id
+
+
+async def test_list_admin_match_rows_includes_referee(
+    session: AsyncSession, world: World
+) -> None:
+    referee = await make_user(session, login="ref-rows", role=UserRole.REFEREE)
+    session.add(MatchReferee(match_id=world.m2.id, user_id=referee.id))
+    await session.flush()
+
+    rows = await queries.list_admin_match_rows(session, [world.m1, world.m2, world.m4])
+    by_id = {row.match_row.match.id: row for row in rows}
+    assert by_id[world.m1.id].protocol_status == ProtocolStatus.CLOSED
+    assert by_id[world.m1.id].referee is None
+    assert by_id[world.m2.id].referee is not None
+    assert by_id[world.m2.id].referee.id == referee.id
+    assert by_id[world.m4.id].referee is None
+
+    assert await queries.list_admin_match_rows(session, []) == []

@@ -13,8 +13,17 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, NotFoundError, PermissionDeniedError
-from app.models import Player, SquadMembership
+from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
+from app.models import (
+    Match,
+    MatchEvent,
+    MatchLineup,
+    Player,
+    PlayerAward,
+    SquadApplication,
+    SquadMembership,
+    Team,
+)
 from app.services.audit import log_action
 
 # Поля, которые можно менять через update_player. Признак «легионер» меняется только через
@@ -199,3 +208,74 @@ async def set_shirt_number(
         {"from": old, "to": number},
     )
     return membership
+
+
+async def _count(session: AsyncSession, model, *conditions) -> int:
+    """Число записей модели по условиям (0, если ни одной)."""
+    return await session.scalar(select(func.count()).select_from(model).where(*conditions)) or 0
+
+
+async def _player_references(session: AsyncSession, player_id: int) -> dict[str, int]:
+    """Ссылки на игрока из других таблиц (задача 3.7): имя ссылки -> число записей.
+
+    Нулевые счётчики не попадают в результат.
+    """
+    counters = {
+        "членства": await _count(
+            session, SquadMembership, SquadMembership.player_id == player_id
+        ),
+        "составы на матчи": await _count(
+            session, MatchLineup, MatchLineup.player_id == player_id
+        ),
+        "события матчей": await _count(
+            session,
+            MatchEvent,
+            (MatchEvent.player_id == player_id)
+            | (MatchEvent.assist_player_id == player_id),
+        ),
+        "MVP матчей": await _count(session, Match, Match.mvp_player_id == player_id),
+        "награды": await _count(session, PlayerAward, PlayerAward.player_id == player_id),
+        "заявки": await _count(
+            session, SquadApplication, SquadApplication.player_id == player_id
+        ),
+    }
+    return {name: count for name, count in counters.items() if count}
+
+
+async def delete_player(
+    session: AsyncSession, player_id: int, *, actor_id: int | None = None
+) -> str | None:
+    """Удаление игрока (ТЗ, 4.3; задача 3.7). Только игрок без ссылок в истории.
+
+    Запрещено, если есть членства, составы на матчи, события, MVP, награды или заявки:
+    409 `IN_USE` со списком ссылок в `message`. Отметка капитана у команды снимается явно:
+    `team.captain_player_id` сбрасывает и БД (`ON DELETE SET NULL`), но явный сброс не зависит
+    от того, включён ли каскад в конкретной БД.
+
+    Возвращает URL прежнего фото игрока: файл удаляет вызывающий код после commit
+    (конвенция `services/files.py`).
+    """
+    player = await get_player(session, player_id)
+    references = await _player_references(session, player.id)
+    if references:
+        listed = ", ".join(f"{name}: {count}" for name, count in references.items())
+        raise ConflictError("IN_USE", f"Игрок используется: {listed}")
+
+    captain_of = list(
+        await session.scalars(select(Team).where(Team.captain_player_id == player.id))
+    )
+    for team in captain_of:
+        team.captain_player_id = None
+    info = {
+        "last_name": player.last_name,
+        "first_name": player.first_name,
+        "middle_name": player.middle_name,
+        "birth_date": player.birth_date.isoformat() if player.birth_date else None,
+        "captain_of": [team.id for team in captain_of],
+    }
+    photo_url = player.photo_url
+    await session.flush()
+    await session.delete(player)
+    await session.flush()
+    await log_action(session, actor_id, "player.delete", "player", player_id, info)
+    return photo_url

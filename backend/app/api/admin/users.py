@@ -3,9 +3,12 @@
 Доступ только для роли `admin`. Аккаунты команд (роль `captain`) здесь не создаются и не
 правятся — ими занимаются эндпоинты команд (задача 4.4). Пароль генерируется на сервере и
 показывается один раз: при создании аккаунта и при сбросе пароля.
+
+Удаление штатного аккаунта (`DELETE /admin/users/{id}`) — задача 3.9 плана исправлений:
+нельзя удалить себя и судью, назначенного на матчи.
 """
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import AdminUser, PaginationDep, SessionDep
 from app.models.enums import UserRole
@@ -18,7 +21,7 @@ router = APIRouter(prefix="/admin/users", tags=["admin: users"])
 _ERRORS = {
     400: {"model": ErrorResponse, "description": "Некорректные данные"},
     404: {"model": ErrorResponse, "description": "Пользователь не найден"},
-    409: {"model": ErrorResponse, "description": "Логин уже занят"},
+    409: {"model": ErrorResponse, "description": "Логин уже занят, нельзя удалить себя или судью матчей"},
     422: {"model": ErrorResponse, "description": "Ошибка валидации"},
 }
 
@@ -95,3 +98,20 @@ async def reset_password(user_id: int, session: SessionDep, admin: AdminUser) ->
     out = PasswordOut(login=result.login, password=result.password)
     await session.commit()
     return out
+
+
+@router.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_ERRORS,
+    summary="Удалить штатный аккаунт (не себя и не судью матчей)",
+)
+async def delete_user(user_id: int, session: SessionDep, admin: AdminUser) -> Response:
+    """Удаление аккаунта судьи или админа (задача 3.9).
+
+    Нельзя удалить себя (`CANNOT_DELETE_SELF`) и судью, назначенного на матчи
+    (`USER_ASSIGNED_AS_REFEREE`). Записи аудита и заявок сохраняются с `user_id = NULL`.
+    """
+    await users_service.delete_user(session, user_id, actor_id=admin.id)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

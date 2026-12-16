@@ -4,10 +4,16 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.security import verify_password
-from app.models import User
+from app.models import AuditLog, MatchReferee, User
 from app.models.enums import UserRole
 from tests.conftest import Api
-from tests.factories import make_team, make_user
+from tests.factories import (
+    make_match,
+    make_season,
+    make_team,
+    make_tournament,
+    make_user,
+)
 
 PASSWORD = "admin-secret-1"
 
@@ -234,3 +240,82 @@ async def test_reset_password_not_found(api: Api) -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"]["code"] == "USER_NOT_FOUND"
+
+
+# --- Удаление аккаунта (этап 3 fix_plan: 3.9) ------------------------------------------------
+
+
+async def test_delete_staff_user_and_audit(api: Api) -> None:
+    """Штатный аккаунт без назначений удаляется, аудит `user.delete` (3.9)."""
+    header = await _admin(api)
+    created = await api.client.post(
+        "/api/v1/admin/users",
+        headers={"Authorization": header},
+        json={"login": "ref-del", "role": "referee"},
+    )
+    user_id = created.json()["id"]
+
+    response = await api.client.delete(
+        f"/api/v1/admin/users/{user_id}", headers={"Authorization": header}
+    )
+
+    assert response.status_code == 204
+    assert await api.session.get(User, user_id) is None
+    audit = await api.session.scalar(select(AuditLog).where(AuditLog.action == "user.delete"))
+    assert audit is not None and audit.entity == "user" and audit.entity_id == user_id
+
+
+async def test_delete_self_is_forbidden(api: Api) -> None:
+    """Свой аккаунт удалить нельзя: 409 `CANNOT_DELETE_SELF` (3.9)."""
+    admin = await make_user(api.session, login="admin", password=PASSWORD, role=UserRole.ADMIN)
+    header = await _login(api.client, "admin", PASSWORD)
+
+    response = await api.client.delete(
+        f"/api/v1/admin/users/{admin.id}", headers={"Authorization": header}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "CANNOT_DELETE_SELF"
+    assert await api.session.get(User, admin.id) is not None
+
+
+async def test_delete_assigned_referee_is_forbidden(api: Api) -> None:
+    """Судью, назначенного на матчи, удалить нельзя: 409 `USER_ASSIGNED_AS_REFEREE` (3.9)."""
+    header = await _admin(api)
+    referee = await make_user(
+        api.session, login="ref-assigned", password=PASSWORD, role=UserRole.REFEREE
+    )
+    season = await make_season(api.session)
+    tournament = await make_tournament(api.session, season)
+    home, away = await make_team(api.session), await make_team(api.session)
+    match = await make_match(api.session, tournament, home, away)
+    api.session.add(MatchReferee(match_id=match.id, user_id=referee.id))
+    await api.session.flush()
+
+    response = await api.client.delete(
+        f"/api/v1/admin/users/{referee.id}", headers={"Authorization": header}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "USER_ASSIGNED_AS_REFEREE"
+    assert await api.session.get(User, referee.id) is not None
+
+
+async def test_delete_user_not_found_and_captain_rejected(api: Api) -> None:
+    header = await _admin(api)
+    team = await make_team(api.session)
+    captain = await make_user(
+        api.session, login="cap-del", password=PASSWORD, role=UserRole.CAPTAIN, team=team
+    )
+
+    missing = await api.client.delete(
+        "/api/v1/admin/users/999999", headers={"Authorization": header}
+    )
+    assert missing.status_code == 404
+    assert missing.json()["detail"]["code"] == "USER_NOT_FOUND"
+
+    captain_response = await api.client.delete(
+        f"/api/v1/admin/users/{captain.id}", headers={"Authorization": header}
+    )
+    assert captain_response.status_code == 404
+    assert captain_response.json()["detail"]["code"] == "USER_NOT_FOUND"

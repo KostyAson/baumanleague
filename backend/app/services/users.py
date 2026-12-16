@@ -9,12 +9,12 @@ commit: транзакцией управляет вызывающий код. �
 
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.security import generate_password, hash_password
-from app.models import User
+from app.models import MatchReferee, User
 from app.models.enums import UserRole
 from app.services.audit import log_action
 
@@ -168,3 +168,31 @@ async def reset_user_password(
     await session.flush()
     await log_action(session, actor_id, "user.reset_password", "user", user.id)
     return UserPassword(user.login, password)
+
+
+async def delete_user(
+    session: AsyncSession, user_id: int, *, actor_id: int | None = None
+) -> None:
+    """Удаление штатного аккаунта (ТЗ, 4.3; задача 3.9).
+
+    Нельзя удалить себя (`CANNOT_DELETE_SELF`) и судью, назначенного на матчи
+    (`USER_ASSIGNED_AS_REFEREE`). Записи аудита и заявок сохраняются: их `user_id` сбрасывает
+    БД (`ON DELETE SET NULL`, ТЗ, 9). Аккаунт команды здесь не удаляется (`USER_NOT_FOUND`).
+    """
+    user = await get_staff_user(session, user_id)
+    if actor_id is not None and user.id == actor_id:
+        raise ConflictError("CANNOT_DELETE_SELF", "Нельзя удалить собственный аккаунт")
+    assigned = await session.scalar(
+        select(MatchReferee.match_id).where(MatchReferee.user_id == user.id).limit(1)
+    )
+    if assigned is not None:
+        raise ConflictError(
+            "USER_ASSIGNED_AS_REFEREE", "Судья назначен на матчи: сначала снимите назначения"
+        )
+
+    info = {"login": user.login, "role": user.role.value}
+    # Назначения судьи удаляются каскадом БД (ТЗ, 9); явное удаление не зависит от каскада.
+    await session.execute(delete(MatchReferee).where(MatchReferee.user_id == user.id))
+    await session.delete(user)
+    await session.flush()
+    await log_action(session, actor_id, "user.delete", "user", user_id, info)

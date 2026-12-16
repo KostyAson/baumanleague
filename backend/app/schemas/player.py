@@ -10,6 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict
 
+from app.models.enums import JoinedVia, LeftVia
 from app.schemas.season import PlayerRef, SeasonAward, SeasonListItem, TeamRef, TournamentRef
 from app.schemas.team import TrophyOut
 from app.services.history import HistoryEventType
@@ -110,6 +111,39 @@ class PlayerAdminOut(BaseModel):
     photo_url: str | None = None
     is_legionnaire: bool
     external_id: str | None = None
+
+
+class PlayerAdminListItem(PlayerAdminOut):
+    """Игрок в списке панели админа (задача 3.2): признак «легионер» и текущая команда.
+
+    `team = None` означает «свободный агент».
+    """
+
+    team: TeamRef | None = None
+
+
+class PlayerAdminMembership(BaseModel):
+    """Членство игрока в истории (задача 3.2): команда, сезон, даты и способы прихода и ухода."""
+
+    membership_id: int
+    team: TeamRef
+    season: SeasonListItem
+    joined_on: date
+    left_on: date | None = None
+    joined_via: JoinedVia
+    left_via: LeftVia | None = None
+    shirt_number: int | None = None
+
+
+class PlayerAdminDetail(PlayerAdminOut):
+    """Карточка игрока в панели админа (задача 3.2): игрок, текущая команда, история, капитанство.
+
+    `captain_of = None` — игрок не капитан ни одной команды.
+    """
+
+    team: TeamRef | None = None
+    captain_of: TeamRef | None = None
+    memberships: list[PlayerAdminMembership]
 
 
 class PlayerCreate(BaseModel):

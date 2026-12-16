@@ -2,15 +2,21 @@
 
 Доступ только для роли `admin`. Список и страница заявки с возможными дублями и документами,
 подтверждение и отклонение с причиной, скачивание документов заявки.
+
+Подача и отмена заявки админом, согласие и отказ за прежнюю команду
+(`POST /admin/applications`, `/cancel`, `/consent`, `/decline`) — задачи 3.10, 3.11 плана
+исправлений.
 """
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 from fastapi.responses import FileResponse
 
 from app.api.deps import AdminUser, PaginationDep, SessionDep
 from app.core.errors import AppError, NotFoundError
 from app.models.enums import ApplicationStatus, ApplicationType
 from app.schemas.application import (
+    AdminApplicationCreate,
+    ApplicationDeclineRequest,
     ApplicationDetail,
     ApplicationDocumentOut,
     ApplicationListItem,
@@ -110,6 +116,107 @@ async def list_applications(
         limit=pagination.limit,
         offset=pagination.offset,
     )
+
+
+@router.post(
+    "",
+    response_model=ApplicationListItem,
+    status_code=status.HTTP_201_CREATED,
+    responses=_ERRORS,
+    summary="Подать заявку за команду",
+)
+async def submit_application(
+    payload: AdminApplicationCreate, session: SessionDep, admin: AdminUser
+) -> ApplicationListItem:
+    """Заявка за команду от имени админа (задача 3.10): окно не проверяется, автор — админ."""
+    application = await applications.submit_application(
+        session,
+        team_id=payload.team_id,
+        application_type=payload.type,
+        created_by=admin.id,
+        player_id=payload.player_id,
+        last_name=payload.last_name,
+        first_name=payload.first_name,
+        middle_name=payload.middle_name,
+        birth_date=payload.birth_date,
+        photo_url=payload.photo_url,
+        is_legionnaire=payload.is_legionnaire,
+        check_window=False,
+    )
+    row = await applications.get_application_row(session, application.id)
+    result = _to_list_item(row)
+    await session.commit()
+    return result
+
+
+@router.post(
+    "/{application_id}/cancel",
+    response_model=ApplicationListItem,
+    responses=_ERRORS,
+    summary="Отменить заявку (админ)",
+)
+async def cancel_application(
+    application_id: int, session: SessionDep, admin: AdminUser
+) -> ApplicationListItem:
+    """Отмена заявки админом, пока нет решения (задача 3.10)."""
+    application = await applications.cancel_application(
+        session, application_id, team_id=None, actor_id=admin.id
+    )
+    row = await applications.get_application_row(session, application.id)
+    result = _to_list_item(row)
+    await session.commit()
+    return result
+
+
+@router.post(
+    "/{application_id}/consent",
+    response_model=ApplicationListItem,
+    responses=_ERRORS,
+    summary="Согласие за прежнюю команду (сразу проводит переход)",
+)
+async def consent_transfer(
+    application_id: int, session: SessionDep, admin: AdminUser
+) -> ApplicationListItem:
+    """Согласие админа за прежнюю команду: проводит переход (задача 3.11)."""
+    application = await applications.get_application(session, application_id)
+    if application.from_team_id is None:
+        raise AppError("NOT_A_TRANSFER", "Согласие запрашивается только по заявкам на переход")
+    result_application = await application_decisions.consent_transfer(
+        session, application_id, team_id=application.from_team_id, actor_id=admin.id
+    )
+    row = await applications.get_application_row(session, result_application.id)
+    result = _to_list_item(row)
+    await session.commit()
+    return result
+
+
+@router.post(
+    "/{application_id}/decline",
+    response_model=ApplicationListItem,
+    responses=_ERRORS,
+    summary="Отказ за прежнюю команду",
+)
+async def decline_transfer(
+    application_id: int,
+    payload: ApplicationDeclineRequest,
+    session: SessionDep,
+    admin: AdminUser,
+) -> ApplicationListItem:
+    """Отказ админа за прежнюю команду: заявка переходит к решению админа (задача 3.11)."""
+    application = await applications.get_application(session, application_id)
+    if application.from_team_id is None:
+        raise AppError("NOT_A_TRANSFER", "Отказ запрашивается только по заявкам на переход")
+    result_application = await application_decisions.decline_transfer(
+        session,
+        application_id,
+        team_id=application.from_team_id,
+        actor_id=admin.id,
+        comment=payload.comment,
+    )
+    row = await applications.get_application_row(session, result_application.id)
+    result = _to_list_item(row)
+    await session.commit()
+    return result
 
 
 @router.get(

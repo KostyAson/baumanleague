@@ -2,18 +2,28 @@
 
 Доступ только для роли `admin`. Админ пользуется теми же операциями протокола, что и судья
 (задача 4.11), но без проверки назначения на матч. Отдельные `/referee/matches/*` появятся в 4.11.
+
+Список матчей с фильтрами публичного списка плюс `protocol_status` и судья, карточка матча и
+удаление пустого запланированного матча (`GET /admin/matches`, `GET /admin/matches/{id}`,
+`DELETE /admin/matches/{id}`) — задачи 3.4, 3.8 плана исправлений.
 """
 
-from fastapi import APIRouter, status
+from datetime import date
+
+from fastapi import APIRouter, Query, Response, status
 from sqlalchemy import select
 
-from app.api.deps import AdminUser, SessionDep
+from app.api.deps import AdminUser, PaginationDep, SessionDep
+from app.api.public.matches import to_match_detail, to_match_item
 from app.models import MatchReferee, User
-from app.schemas.common import ErrorResponse
+from app.models.enums import MatchStatus, ProtocolStatus
+from app.schemas.common import ErrorResponse, Page
 from app.schemas.match import (
     BracketSlotUpdate,
     EventsUpdate,
     LineupUpdate,
+    MatchAdminDetail,
+    MatchAdminListItem,
     MatchAdminOut,
     MatchCreate,
     MatchUpdate,
@@ -24,7 +34,7 @@ from app.schemas.match import (
     ResultUpdate,
     TechnicalResultUpdate,
 )
-from app.services import bracket, protocol, schedule
+from app.services import bracket, protocol, queries, schedule
 
 router = APIRouter(prefix="/admin/matches", tags=["admin: matches"])
 
@@ -38,6 +48,98 @@ _ERRORS = {
 
 async def _match_out(session: SessionDep, match_id: int) -> MatchAdminOut:
     return MatchAdminOut.model_validate(await schedule.get_match(session, match_id))
+
+
+@router.get("", response_model=Page[MatchAdminListItem], summary="Список матчей")
+async def list_matches(
+    session: SessionDep,
+    _: AdminUser,
+    pagination: PaginationDep,
+    season: int | None = Query(default=None, description="Сезон"),
+    tournament: int | None = Query(default=None, description="Турнир"),
+    round: int | None = Query(default=None, ge=1, description="Тур лиги или раунд кубка"),
+    team: int | None = Query(default=None, description="Команда (хозяева или гости)"),
+    date_from: date | None = Query(default=None, description="Дата матча от (по часовому поясу лиги)"),
+    date_to: date | None = Query(default=None, description="Дата матча до (по часовому поясу лиги)"),
+    status: MatchStatus | None = Query(default=None, description="Статус матча"),
+    protocol_status: ProtocolStatus | None = Query(
+        default=None, description="Статус протокола"
+    ),
+    referee: int | None = Query(default=None, description="Назначенный судья (user_id)"),
+    referee_name: str | None = Query(default=None, description="Поиск по имени судьи архива"),
+) -> Page[MatchAdminListItem]:
+    """Матчи с фильтрами публичного списка плюс `protocol_status` и судья (задача 3.4)."""
+    items, total = await queries.list_matches(
+        session,
+        season_id=season,
+        tournament_id=tournament,
+        round_number=round,
+        team_id=team,
+        date_from=date_from,
+        date_to=date_to,
+        status=status,
+        protocol_status=protocol_status,
+        referee_id=referee,
+        referee=referee_name,
+        limit=pagination.limit,
+        offset=pagination.offset,
+    )
+    rows = await queries.list_admin_match_rows(session, items)
+    return Page[MatchAdminListItem](
+        items=[
+            MatchAdminListItem(
+                **to_match_item(row.match_row).model_dump(),
+                protocol_status=row.protocol_status,
+                referee_name=row.match_row.match.referee_name,
+                referee=RefereeOut(id=row.referee.id, full_name=row.referee.full_name)
+                if row.referee
+                else None,
+            )
+            for row in rows
+        ],
+        total=total,
+        limit=pagination.limit,
+        offset=pagination.offset,
+    )
+
+
+@router.get(
+    "/{match_id}",
+    response_model=MatchAdminDetail,
+    responses=_ERRORS,
+    summary="Карточка матча: судьи, составы, события",
+)
+async def get_match_detail(match_id: int, session: SessionDep, _: AdminUser) -> MatchAdminDetail:
+    """Матч, судьи, составы и события для панели админа (задача 3.4)."""
+    detail = await queries.get_match_detail(session, match_id)
+    base = to_match_detail(detail)
+    return MatchAdminDetail(
+        **MatchAdminOut.model_validate(detail.match).model_dump(),
+        tournament=base.tournament,
+        home_team=base.home_team,
+        away_team=base.away_team,
+        venue=base.venue,
+        mvp=base.mvp,
+        referees=base.referees,
+        lineups=base.lineups,
+        events=base.events,
+    )
+
+
+@router.delete(
+    "/{match_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_ERRORS,
+    summary="Удалить пустой запланированный матч",
+)
+async def delete_match(match_id: int, session: SessionDep, admin: AdminUser) -> Response:
+    """Удаление матча с открытым протоколом вне завершённого турнира (задача 3.8).
+
+    Для матчей сетки кубка — только пока не начался первый раунд (`BRACKET_LOCKED`).
+    """
+    await schedule.delete_match(session, match_id, actor_id=admin.id)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

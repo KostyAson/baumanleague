@@ -210,6 +210,9 @@ def _match_conditions(
     date_from: date | None,
     date_to: date | None,
     status: MatchStatus | None,
+    protocol_status: ProtocolStatus | None = None,
+    referee_id: int | None = None,
+    referee: str | None = None,
 ) -> list:
     conditions: list = []
     if tournament_id is not None:
@@ -220,6 +223,18 @@ def _match_conditions(
         conditions.append((Match.home_team_id == team_id) | (Match.away_team_id == team_id))
     if status is not None:
         conditions.append(Match.status == status)
+    if protocol_status is not None:
+        conditions.append(Match.protocol_status == protocol_status)
+    if referee_id is not None:
+        conditions.append(
+            Match.id.in_(select(MatchReferee.match_id).where(MatchReferee.user_id == referee_id))
+        )
+    if referee is not None and referee.strip():
+        conditions.append(
+            func.lower(func.coalesce(Match.referee_name, "")).like(
+                f"%{referee.strip().lower()}%"
+            )
+        )
     if date_from is not None:
         conditions.append(_match_date() >= date_from)
     if date_to is not None:
@@ -237,6 +252,9 @@ async def list_matches(
     date_from: date | None = None,
     date_to: date | None = None,
     status: MatchStatus | None = None,
+    protocol_status: ProtocolStatus | None = None,
+    referee_id: int | None = None,
+    referee: str | None = None,
     limit: int = MATCH_PAGE_LIMIT,
     offset: int = 0,
 ) -> tuple[list[Match], int]:
@@ -244,6 +262,8 @@ async def list_matches(
 
     Сортировка по дате матча (без даты — в конце), затем по id. Фильтр по датам считается по дате
     `scheduled_at` в часовом поясе лиги; матчи без даты при фильтре по датам не попадают.
+    `protocol_status`, `referee_id` и `referee` (подстрока `referee_name`) — фильтры панели админа
+    (задача 3.4).
     """
     conditions = _match_conditions(
         tournament_id=tournament_id,
@@ -252,6 +272,9 @@ async def list_matches(
         date_from=date_from,
         date_to=date_to,
         status=status,
+        protocol_status=protocol_status,
+        referee_id=referee_id,
+        referee=referee,
     )
     stmt = select(Match)
     count_stmt = select(func.count()).select_from(Match)
@@ -1206,4 +1229,181 @@ async def search_players_for_application(
     ]
     total = await session.scalar(select(func.count()).select_from(Player).where(*conditions))
     return items, total or 0
+
+
+# --- Выборки для панели админа (ТЗ, 4.1–4.3, 3.7; задачи 3.1–3.4) -------------------------------
+
+
+@dataclass(frozen=True)
+class AdminTeamRow:
+    """Команда для списка панели админа (задача 3.1): команда, аккаунт и капитан."""
+
+    team: Team
+    account: User | None
+    captain: Player | None
+
+
+@dataclass(frozen=True)
+class AdminPlayerRow:
+    """Игрок для списка панели админа (задача 3.2): игрок и его текущая команда."""
+
+    player: Player
+    team: Team | None
+
+
+@dataclass(frozen=True)
+class AdminMatchRow:
+    """Матч для списка панели админа (задача 3.4): строка расписания плюс судья с аккаунтом."""
+
+    match_row: MatchRow
+    protocol_status: ProtocolStatus
+    referee: User | None
+
+
+async def list_admin_teams(
+    session: AsyncSession,
+    *,
+    search: str | None = None,
+    limit: int = DEFAULT_LIMIT,
+    offset: int = 0,
+) -> tuple[list[AdminTeamRow], int]:
+    """Команды для панели админа (задача 3.1): поиск по названию, логин аккаунта, капитан.
+
+    Команда без аккаунта не встречается (аккаунт создаётся одной транзакцией, ТЗ, 4.1), но
+    выборка его не требует: `account = None` допустим.
+    """
+    conditions: list = []
+    if search is not None and search.strip():
+        pattern = f"%{search.strip().lower()}%"
+        conditions.append(
+            func.lower(Team.name).like(pattern) | func.lower(Team.short_name).like(pattern)
+        )
+    order = (func.lower(Team.name), Team.id)
+    rows = await session.execute(
+        select(Team, User, Player)
+        .outerjoin(User, User.team_id == Team.id)
+        .outerjoin(Player, Player.id == Team.captain_player_id)
+        .where(*conditions)
+        .order_by(*order)
+        .limit(limit)
+        .offset(offset)
+    )
+    items = [AdminTeamRow(team, account, captain) for team, account, captain in rows]
+    total = await session.scalar(select(func.count()).select_from(Team).where(*conditions))
+    return items, total or 0
+
+
+async def list_team_memberships_for_season(
+    session: AsyncSession, team_id: int, season_id: int
+) -> list[SquadEntry]:
+    """Состав команды в сезоне для панели админа (задача 3.3).
+
+    В отличие от `get_team_squad`, возвращает все членства сезона (и активные, и закрытые) —
+    админу нужны даты и способы прихода и ухода. Сортировка по ФИО игрока.
+    """
+    rows = await session.execute(
+        select(SquadMembership, Player)
+        .join(Player, Player.id == SquadMembership.player_id)
+        .where(
+            SquadMembership.team_id == team_id,
+            SquadMembership.season_id == season_id,
+        )
+        .order_by(
+            func.lower(Player.last_name),
+            func.lower(Player.first_name),
+            SquadMembership.id,
+        )
+    )
+    return [SquadEntry(membership, player) for membership, player in rows]
+
+
+async def list_admin_players(
+    session: AsyncSession,
+    *,
+    search: str | None = None,
+    team_id: int | None = None,
+    free_agent: bool = False,
+    legionnaire: bool | None = None,
+    limit: int = DEFAULT_LIMIT,
+    offset: int = 0,
+) -> tuple[list[AdminPlayerRow], int]:
+    """Игроки для панели админа (задача 3.2): поиск по ФИО, команда, свободные, легионеры.
+
+    `team_id` — игроки, состоящие в команде (активное членство); `free_agent=True` — без
+    активного членства; `legionnaire` — фильтр по признаку. Сортировка по ФИО.
+    """
+    active_team = (
+        select(SquadMembership.player_id, SquadMembership.team_id)
+        .where(SquadMembership.left_on.is_(None))
+        .subquery()
+    )
+    conditions: list = []
+    if team_id is not None:
+        conditions.append(active_team.c.team_id == team_id)
+    if free_agent:
+        conditions.append(active_team.c.team_id.is_(None))
+    if legionnaire is not None:
+        conditions.append(Player.is_legionnaire.is_(legionnaire))
+    if search is not None and search.strip():
+        pattern = f"%{search.strip().lower()}%"
+        conditions.append(
+            func.lower(Player.last_name).like(pattern)
+            | func.lower(Player.first_name).like(pattern)
+            | func.lower(func.coalesce(Player.middle_name, "")).like(pattern)
+        )
+    order = (func.lower(Player.last_name), func.lower(Player.first_name), Player.id)
+    rows = await session.execute(
+        select(Player, Team)
+        .outerjoin(active_team, active_team.c.player_id == Player.id)
+        .outerjoin(Team, Team.id == active_team.c.team_id)
+        .where(*conditions)
+        .order_by(*order)
+        .limit(limit)
+        .offset(offset)
+    )
+    items = [AdminPlayerRow(player, team) for player, team in rows]
+    count_query = (
+        select(func.count(func.distinct(Player.id)))
+        .select_from(Player)
+        .outerjoin(active_team, active_team.c.player_id == Player.id)
+        .where(*conditions)
+    )
+    total = await session.scalar(count_query)
+    return items, total or 0
+
+
+async def get_player_memberships_admin(
+    session: AsyncSession, player_id: int
+) -> list[SquadMembership]:
+    """История членств игрока для панели админа (задача 3.2): свежие сверху."""
+    return list(
+        await session.scalars(
+            select(SquadMembership)
+            .where(SquadMembership.player_id == player_id)
+            .order_by(SquadMembership.joined_on.desc(), SquadMembership.id.desc())
+        )
+    )
+
+
+async def list_admin_match_rows(
+    session: AsyncSession,
+    matches: Sequence[Match],
+) -> list[AdminMatchRow]:
+    """Строки списка матчей панели админа (задача 3.4): плюс протокол и судья с аккаунтом."""
+    rows = await collect_match_rows(session, matches)
+    if not matches:
+        return []
+    referee_rows = await session.execute(
+        select(MatchReferee.match_id, User)
+        .join(User, User.id == MatchReferee.user_id)
+        .where(MatchReferee.match_id.in_([match.id for match in matches]))
+        .order_by(MatchReferee.match_id, User.id)
+    )
+    referee_by_match: dict[int, User] = {}
+    for match_id, user in referee_rows:
+        referee_by_match.setdefault(match_id, user)
+    return [
+        AdminMatchRow(row, row.match.protocol_status, referee_by_match.get(row.match.id))
+        for row in rows
+    ]
 

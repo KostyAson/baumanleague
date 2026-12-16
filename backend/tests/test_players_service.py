@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, NotFoundError, PermissionDeniedError
-from app.models import AuditLog, Season, Team
+from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
+from app.models import AuditLog, Player, Season, Team
 from app.services import players
 from app.services.legionnaires import set_legionnaire
 from tests.factories import make_membership, make_player, make_season, make_team, make_user
@@ -261,3 +261,38 @@ async def test_update_player_rejects_bad_birth_date(session: AsyncSession, seaso
         )
 
     assert exc.value.code == "VALIDATION_ERROR"
+
+
+# --- Удаление игрока (этап 3 fix_plan: 3.7) --------------------------------------------------
+
+
+async def test_delete_player_clears_captain_and_returns_photo(
+    session: AsyncSession, season: Season
+) -> None:
+    team = await make_team(session)
+    player = await make_player(session)
+    player.photo_url = "/media/players/photo.jpg"
+    team.captain_player_id = player.id
+    await session.flush()
+
+    photo = await players.delete_player(session, player.id)
+
+    assert photo == "/media/players/photo.jpg"
+    assert await session.get(Player, player.id) is None
+    await session.refresh(team)
+    assert team.captain_player_id is None
+    log = await session.scalar(select(AuditLog).where(AuditLog.action == "player.delete"))
+    assert log is not None and log.entity_id == player.id
+
+
+async def test_delete_player_rejects_player_with_membership(
+    session: AsyncSession, season: Season
+) -> None:
+    team = await make_team(session)
+    player, _ = await member(session, team, season)
+
+    with pytest.raises(ConflictError) as exc:
+        await players.delete_player(session, player.id)
+
+    assert exc.value.code == "IN_USE"
+    assert "членства" in exc.value.message

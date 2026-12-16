@@ -2,12 +2,12 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.security import verify_password
-from app.models import AuditLog, User
+from app.models import AuditLog, Team, User
 from app.models.enums import UserRole
 from app.services import teams as teams_service
-from tests.factories import make_player
+from tests.factories import make_membership, make_player, make_season
 
 
 @pytest.mark.parametrize(
@@ -178,3 +178,33 @@ async def test_update_team_rejects_empty_short_name(session: AsyncSession) -> No
     with pytest.raises(AppError) as exc:
         await teams_service.update_team(session, created.team.id, short_name="  ")
     assert exc.value.code == "VALIDATION_ERROR"
+
+
+# --- Удаление команды (этап 3 fix_plan: 3.6) -------------------------------------------------
+
+
+async def test_delete_team_without_history_and_account(session: AsyncSession) -> None:
+    created = await teams_service.create_team(session, name="Пустая", short_name="ПУСТ")
+
+    await teams_service.delete_team(session, created.team.id)
+
+    assert await session.get(Team, created.team.id) is None
+    assert await session.get(User, created.account.id) is None
+    log = await session.scalar(select(AuditLog).where(AuditLog.action == "team.delete"))
+    assert log is not None and log.entity_id == created.team.id
+
+
+async def test_delete_team_rejects_team_with_membership(session: AsyncSession) -> None:
+    """Команду с членствами удалить нельзя: `IN_USE` со списком ссылок."""
+    from datetime import date
+
+    season = await make_season(session, is_current=True)
+    created = await teams_service.create_team(session, name="Занятая", short_name="ЗАН")
+    player = await make_player(session)
+    await make_membership(session, player, created.team, season, joined_on=date(2026, 2, 1))
+
+    with pytest.raises(ConflictError) as exc:
+        await teams_service.delete_team(session, created.team.id)
+
+    assert exc.value.code == "IN_USE"
+    assert "членства" in exc.value.message

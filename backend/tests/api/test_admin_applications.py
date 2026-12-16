@@ -14,7 +14,13 @@ from app.models import AuditLog, SquadApplication, SquadMembership
 from app.models.enums import ApplicationStatus, ApplicationType, UserRole
 from app.services import files
 from tests.conftest import Api
-from tests.factories import make_player, make_season, make_team, make_user
+from tests.factories import (
+    make_membership,
+    make_player,
+    make_season,
+    make_team,
+    make_user,
+)
 
 PASSWORD = "admin-secret-1"
 
@@ -245,3 +251,184 @@ async def test_download_application_document(api: Api, storage: Path) -> None:
     )
     assert guest.status_code == 401
 
+
+
+# --- Подача, отмена, согласие и отказ за прежнюю команду (этап 3 fix_plan: 3.10, 3.11) ------
+
+
+async def test_admin_submits_new_player_application_without_window(api: Api) -> None:
+    """Админ подаёт заявку за команду без проверки трансферного окна (3.10)."""
+    header = await _admin(api)
+    # Сезон без трансферных окон: капитану подать нельзя, админу — можно
+    season = await make_season(
+        api.session, is_current=True, start_date=date(2026, 9, 1), end_date=date(2026, 12, 30)
+    )
+    team = await make_team(api.session)
+
+    response = await api.client.post(
+        "/api/v1/admin/applications",
+        headers={"Authorization": header},
+        json={
+            "team_id": team.id,
+            "type": "new_player",
+            "last_name": "Админов",
+            "first_name": "Новичок",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["type"] == "new_player"
+    assert body["status"] == "pending"
+    assert body["team"]["id"] == team.id
+    assert body["season"]["id"] == season.id
+    audit = await api.session.scalar(
+        select(AuditLog).where(AuditLog.action == "application.submit")
+    )
+    assert audit is not None
+
+
+async def test_admin_submits_return_application_for_player(api: Api) -> None:
+    """Админ подаёт заявку на возвращение существующего свободного агента (3.10)."""
+    header = await _admin(api)
+    await make_season(
+        api.session, is_current=True, start_date=date(2026, 9, 1), end_date=date(2026, 12, 30)
+    )
+    team = await make_team(api.session)
+    player = await make_player(api.session)
+
+    response = await api.client.post(
+        "/api/v1/admin/applications",
+        headers={"Authorization": header},
+        json={"team_id": team.id, "type": "return", "player_id": player.id},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["type"] == "return"
+    assert response.json()["status"] == "pending"
+    assert response.json()["player"]["id"] == player.id
+
+
+async def test_admin_cancels_any_pending_application(api: Api) -> None:
+    """Админ отменяет заявку любой команды, пока нет решения (3.10)."""
+    header = await _admin(api)
+    season = await make_season(api.session)
+    team = await make_team(api.session)
+    application = await _new_player_application(api.session, season, team)
+
+    response = await api.client.post(
+        f"/api/v1/admin/applications/{application.id}/cancel",
+        headers={"Authorization": header},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    decided = await api.client.post(
+        f"/api/v1/admin/applications/{application.id}/cancel",
+        headers={"Authorization": header},
+    )
+    assert decided.status_code == 409
+    assert decided.json()["detail"]["code"] == "APPLICATION_ALREADY_DECIDED"
+
+
+async def _transfer_application(api: Api):
+    """Заявка на переход игрока из `from_team` в `to_team` (статус `awaiting_consent`)."""
+    season = await make_season(api.session, is_current=True)
+    from_team = await make_team(api.session)
+    to_team = await make_team(api.session)
+    player = await make_player(api.session)
+    await make_membership(api.session, player, from_team, season)
+    application = SquadApplication(
+        type=ApplicationType.TRANSFER,
+        season_id=season.id,
+        team_id=to_team.id,
+        player_id=player.id,
+        from_team_id=from_team.id,
+        status=ApplicationStatus.AWAITING_CONSENT,
+    )
+    api.session.add(application)
+    await api.session.flush()
+    return application, player, from_team, to_team
+
+
+async def test_admin_consent_transfer_moves_player(api: Api) -> None:
+    """Согласие админа за прежнюю команду сразу проводит переход (3.11)."""
+    header = await _admin(api)
+    application, player, _, to_team = await _transfer_application(api)
+
+    response = await api.client.post(
+        f"/api/v1/admin/applications/{application.id}/consent",
+        headers={"Authorization": header},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "approved"
+    assert body["consent_by"] is not None
+    assert body["consent_at"] is not None
+    membership = await api.session.scalar(
+        select(SquadMembership).where(
+            SquadMembership.player_id == player.id, SquadMembership.left_on.is_(None)
+        )
+    )
+    assert membership is not None and membership.team_id == to_team.id
+    actions = set(
+        await api.session.scalars(
+            select(AuditLog.action).where(
+                AuditLog.action.in_(("application.consent", "squad.transfer"))
+            )
+        )
+    )
+    assert {"application.consent", "squad.transfer"} <= actions
+
+
+async def test_admin_decline_transfer_moves_to_consent_declined(api: Api) -> None:
+    """Отказ админа за прежнюю команду переводит заявку в `consent_declined` (3.11)."""
+    header = await _admin(api)
+    application, player, from_team, to_team = await _transfer_application(api)
+
+    response = await api.client.post(
+        f"/api/v1/admin/applications/{application.id}/decline",
+        headers={"Authorization": header},
+        json={"comment": "Прежняя команда против"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "consent_declined"
+    assert body["consent_comment"] == "Прежняя команда против"
+    # Игрок остаётся в прежней команде
+    membership = await api.session.scalar(
+        select(SquadMembership).where(
+            SquadMembership.player_id == player.id, SquadMembership.left_on.is_(None)
+        )
+    )
+    assert membership is not None and membership.team_id == from_team.id
+    assert to_team.id != membership.team_id
+    audit = await api.session.scalar(
+        select(AuditLog).where(AuditLog.action == "application.decline")
+    )
+    assert audit is not None
+
+
+async def test_admin_consent_not_a_transfer(api: Api) -> None:
+    """Согласие и отказ за прежнюю команду — только по заявкам на переход (3.11)."""
+    header = await _admin(api)
+    season = await make_season(api.session)
+    team = await make_team(api.session)
+    application = await _new_player_application(api.session, season, team)
+
+    consent = await api.client.post(
+        f"/api/v1/admin/applications/{application.id}/consent",
+        headers={"Authorization": header},
+    )
+    decline = await api.client.post(
+        f"/api/v1/admin/applications/{application.id}/decline",
+        headers={"Authorization": header},
+        json={},
+    )
+
+    assert consent.status_code == 400
+    assert consent.json()["detail"]["code"] == "NOT_A_TRANSFER"
+    assert decline.status_code == 400
+    assert decline.json()["detail"]["code"] == "NOT_A_TRANSFER"

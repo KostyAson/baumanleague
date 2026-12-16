@@ -7,11 +7,12 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import AuditLog, Match, Season
-from app.models.enums import MatchStatus, ProtocolStatus, TournamentType
+from app.models.enums import MatchStatus, ProtocolStatus, TournamentStatus, TournamentType
 from app.services.schedule import (
     cancel_match,
+    delete_match,
     generate_league_schedule,
     postpone_match,
     round_robin,
@@ -309,3 +310,33 @@ async def test_closed_protocol_blocks_match_edits(session: AsyncSession, season:
         with pytest.raises(AppError) as exc:
             await call()
         assert exc.value.code == "PROTOCOL_CLOSED"
+
+
+# --- delete_match (этап 3 fix_plan: 3.8) -----------------------------------------------------
+
+
+async def test_delete_scheduled_match(session: AsyncSession, season: Season) -> None:
+    tournament, teams = await make_league(session, season, 2)
+    match = await make_match(session, tournament, teams[0], teams[1])
+
+    await delete_match(session, match.id)
+
+    assert await session.get(Match, match.id) is None
+    log = await session.scalar(select(AuditLog).where(AuditLog.action == "match.delete"))
+    assert log is not None and log.entity_id == match.id
+
+
+async def test_delete_match_rejects_closed_and_finished(
+    session: AsyncSession, season: Season
+) -> None:
+    tournament, teams = await make_league(session, season, 2)
+    played = await make_match(session, tournament, teams[0], teams[1], home_score=1, away_score=0)
+    with pytest.raises(AppError) as exc:
+        await delete_match(session, played.id)
+    assert exc.value.code == "PROTOCOL_CLOSED"
+
+    tournament.status = TournamentStatus.FINISHED
+    scheduled = await make_match(session, tournament, teams[0], teams[1], round=2)
+    with pytest.raises(ConflictError) as finished:
+        await delete_match(session, scheduled.id)
+    assert finished.value.code == "TOURNAMENT_FINISHED"

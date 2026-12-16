@@ -4,11 +4,11 @@
 трофеи), заявка на сезон с номерами и матчи команды.
 """
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.enums import TournamentType
+from app.models.enums import JoinedVia, LeftVia, TournamentType
 from app.schemas.match import MatchListItem
 from app.schemas.season import DivisionRef, PlayerRef, SeasonListItem
 
@@ -133,6 +133,65 @@ class TeamAccountOut(BaseModel):
     team_id: int | None = None
     full_name: str | None = None
     is_active: bool
+
+
+class TeamAdminListItem(BaseModel):
+    """Команда в списке панели админа (задача 3.1): команда, логин аккаунта, блокировка, капитан.
+
+    `account_login` и `is_active` относятся к аккаунту команды (роль `captain`); аккаунт есть
+    у каждой команды (создаётся одной транзакцией, ТЗ, 4.1).
+    """
+
+    id: int
+    name: str
+    short_name: str
+    logo_url: str | None = None
+    photo_url: str | None = None
+    captain_player_id: int | None = None
+    captain: PlayerRef | None = None
+    external_id: str | None = None
+    account_login: str | None = None
+    is_active: bool = True
+
+
+class TeamAdminSquadPlayer(BaseModel):
+    """Игрок состава команды в панели админа (задача 3.3): членство, игрок, номер и способ прихода.
+
+    `membership_id` нужен интерфейсу для `PATCH /admin/squads/{membership_id}`.
+    """
+
+    membership_id: int
+    player: PlayerRef
+    shirt_number: int | None = None
+    photo_url: str | None = None
+    birth_date: date | None = None
+    is_legionnaire: bool = False
+    joined_on: date
+    left_on: date | None = None
+    joined_via: JoinedVia
+    left_via: LeftVia | None = None
+
+
+class TeamAdminDetail(TeamAdminOut):
+    """Карточка команды в панели админа (задача 3.1): команда, аккаунт, капитан, дивизион, состав.
+
+    Состав — текущий (`GET /admin/teams/{id}/squad` без сезона): активные членства команды.
+    """
+
+    account: TeamAccountOut | None = None
+    captain: PlayerRef | None = None
+    division: DivisionRef | None = None
+    players: list[TeamAdminSquadPlayer]
+
+
+class TeamAdminSquad(BaseModel):
+    """Состав команды на сезон в панели админа (задача 3.3): сезон и игроки с членством.
+
+    Для текущего сезона — активные членства, для прошлого — все, кто состоял в команде.
+    """
+
+    season: SeasonListItem
+    players: list[TeamAdminSquadPlayer]
 
 
 # --- Схемы панели капитана (ТЗ, 4.1–4.3, 5 п. 7, 10; задача 4.9) ------------------------------

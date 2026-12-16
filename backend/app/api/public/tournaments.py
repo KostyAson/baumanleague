@@ -103,6 +103,7 @@ async def get_tournament_bracket(tournament_id: int, session: SessionDep) -> Tou
             continue
         rounds.setdefault(match.round, []).append(
             BracketMatchOut(
+                id=match.id,
                 slot=match.bracket_slot,
                 home_team=TeamRef.model_validate(row.home_team) if row.home_team else None,
                 away_team=TeamRef.model_validate(row.away_team) if row.away_team else None,

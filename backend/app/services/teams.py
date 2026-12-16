@@ -2,17 +2,27 @@
 
 Сервисы делают flush, но не commit: транзакцией управляет вызывающий код.
 Команда и аккаунт создаются в одной транзакции, поэтому команды без аккаунта не бывает.
+Удаление команды разрешено, только если на неё нет ссылок в истории (задача 3.6).
 """
 
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.security import generate_password, hash_password
-from app.models import Player, Team, User
+from app.models import (
+    Match,
+    Player,
+    PlayerAward,
+    SquadApplication,
+    SquadMembership,
+    Team,
+    TournamentTeam,
+    User,
+)
 from app.models.enums import UserRole
 from app.services.audit import log_action
 
@@ -212,3 +222,65 @@ async def set_account_active(
         account.id,
     )
     return account
+
+
+async def _count(session: AsyncSession, model, *conditions) -> int:
+    """Число записей модели по условиям (0, если ни одной)."""
+    return await session.scalar(select(func.count()).select_from(model).where(*conditions)) or 0
+
+
+async def _team_references(session: AsyncSession, team_id: int) -> dict[str, int]:
+    """Ссылки на команду из других таблиц (задача 3.6): имя ссылки -> число записей.
+
+    Аккаунт команды ссылкой не считается: он удаляется каскадом вместе с командой (ТЗ, 9).
+    Нулевые счётчики не попадают в результат.
+    """
+    counters = {
+        "членства": await _count(
+            session, SquadMembership, SquadMembership.team_id == team_id
+        ),
+        "матчи": await _count(
+            session,
+            Match,
+            (Match.home_team_id == team_id) | (Match.away_team_id == team_id),
+        ),
+        "участие в турнирах": await _count(
+            session, TournamentTeam, TournamentTeam.team_id == team_id
+        ),
+        "награды": await _count(session, PlayerAward, PlayerAward.team_id == team_id),
+        "заявки": await _count(
+            session,
+            SquadApplication,
+            (SquadApplication.team_id == team_id)
+            | (SquadApplication.from_team_id == team_id),
+        ),
+    }
+    return {name: count for name, count in counters.items() if count}
+
+
+async def delete_team(
+    session: AsyncSession, team_id: int, *, actor_id: int | None = None
+) -> None:
+    """Удаление команды (ТЗ, 4.1; задача 3.6). Только команда без ссылок в истории.
+
+    Запрещено, если есть членства, матчи, участие в турнирах, награды или заявки:
+    409 `IN_USE` со списком ссылок в `.message`. Аккаунт команды удаляется вместе с командой
+    (ТЗ, 9); у турнира, где команда была победителем, `winner_team_id` сбрасывает БД
+    (`ON DELETE SET NULL`).
+    """
+    team = await get_team(session, team_id)
+    references = await _team_references(session, team.id)
+    if references:
+        listed = ", ".join(f"{name}: {count}" for name, count in references.items())
+        raise ConflictError("IN_USE", f"Команда используется: {listed}")
+
+    info = {"name": team.name, "short_name": team.short_name}
+    # Аккаунт команды удаляется каскадом БД (ТЗ, 9); явное удаление не зависит от каскада и
+    # снимает объект из сессии.
+    account = await session.scalar(select(User).where(User.team_id == team.id))
+    if account is not None:
+        await session.delete(account)
+        await session.flush()
+    await session.delete(team)
+    await session.flush()
+    await log_action(session, actor_id, "team.delete", "team", team_id, info)

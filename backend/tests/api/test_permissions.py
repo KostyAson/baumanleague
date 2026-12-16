@@ -187,6 +187,7 @@ ENDPOINT_AUDIT_ACTIONS: dict[tuple[str, str], frozenset[str]] = {
         {"user.update", "user.block", "user.unblock"}
     ),
     ("POST", "/admin/users/{user_id}/reset-password"): frozenset({"user.reset_password"}),
+    ("DELETE", "/admin/users/{user_id}"): frozenset({"user.delete"}),
     # --- админ: сезоны и трансферные окна ---
     ("POST", "/admin/seasons"): frozenset({"season.create"}),
     ("PATCH", "/admin/seasons/{season_id}"): frozenset({"season.update"}),
@@ -215,11 +216,13 @@ ENDPOINT_AUDIT_ACTIONS: dict[tuple[str, str], frozenset[str]] = {
     ("PUT", "/admin/teams/{team_id}/logo"): frozenset({"team.set_logo"}),
     ("PUT", "/admin/teams/{team_id}/photo"): frozenset({"team.set_photo"}),
     ("DELETE", "/admin/teams/{team_id}/photo"): frozenset({"team.delete_photo"}),
+    ("DELETE", "/admin/teams/{team_id}"): frozenset({"team.delete"}),
     # --- админ: игроки ---
     ("POST", "/admin/players"): frozenset({"player.create"}),
     ("PATCH", "/admin/players/{player_id}"): frozenset({"player.update"}),
     ("PUT", "/admin/players/{player_id}/legionnaire"): frozenset({"player.set_legionnaire"}),
     ("PUT", "/admin/players/{player_id}/photo"): frozenset({"player.set_photo"}),
+    ("DELETE", "/admin/players/{player_id}"): frozenset({"player.delete"}),
     # --- админ: прямые операции с составами ---
     ("POST", "/admin/squads/add"): frozenset({"squad.add"}),
     ("POST", "/admin/squads/transfer"): frozenset({"squad.transfer"}),
@@ -227,10 +230,20 @@ ENDPOINT_AUDIT_ACTIONS: dict[tuple[str, str], frozenset[str]] = {
     ("POST", "/admin/squads/undo-release"): frozenset({"squad.undo_release"}),
     ("PATCH", "/admin/squads/{membership_id}"): frozenset({"squad.set_shirt_number"}),
     # --- админ: заявки ---
+    ("POST", "/admin/applications"): frozenset({"application.submit"}),
+    ("POST", "/admin/applications/{application_id}/cancel"): frozenset(
+        {"application.cancel"}
+    ),
     ("POST", "/admin/applications/{application_id}/approve"): frozenset(
         {"application.approve"}
     ),
     ("POST", "/admin/applications/{application_id}/reject"): frozenset({"application.reject"}),
+    ("POST", "/admin/applications/{application_id}/consent"): frozenset(
+        {"application.consent"}
+    ),
+    ("POST", "/admin/applications/{application_id}/decline"): frozenset(
+        {"application.decline"}
+    ),
     # --- админ: турниры, участники, сетка, суперкубок, победители ---
     ("POST", "/admin/tournaments"): frozenset({"tournament.create"}),
     ("PATCH", "/admin/tournaments/{tournament_id}"): frozenset({"tournament.update"}),
@@ -276,6 +289,7 @@ ENDPOINT_AUDIT_ACTIONS: dict[tuple[str, str], frozenset[str]] = {
         {"protocol.set_technical_result"}
     ),
     ("POST", "/admin/matches/{match_id}/close"): frozenset({"protocol.close"}),
+    ("DELETE", "/admin/matches/{match_id}"): frozenset({"match.delete"}),
     # --- админ: награды ---
     ("POST", "/admin/award-types"): frozenset({"award_type.create"}),
     ("PATCH", "/admin/award-types/{award_type_id}"): frozenset({"award_type.update"}),

@@ -4,12 +4,18 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.security import verify_password
-from app.models import AuditLog
+from app.models import AuditLog, MatchReferee, User
 from app.models.enums import UserRole
 from app.services import users as users_service
-from tests.factories import make_team, make_user
+from tests.factories import (
+    make_match,
+    make_season,
+    make_team,
+    make_tournament,
+    make_user,
+)
 
 
 async def test_create_user_returns_password_and_hashes_it(session: AsyncSession) -> None:
@@ -174,3 +180,35 @@ async def test_reset_user_password_rejects_captain(session: AsyncSession) -> Non
 
     with pytest.raises(NotFoundError):
         await users_service.reset_user_password(session, captain.id)
+
+
+# --- Удаление штатного аккаунта (этап 3 fix_plan: 3.9) ---------------------------------------
+
+
+async def test_delete_user_removes_staff_account(session: AsyncSession) -> None:
+    user = await make_user(session, login="ref-del", role=UserRole.REFEREE)
+
+    await users_service.delete_user(session, user.id)
+
+    assert await session.get(User, user.id) is None
+    log = await session.scalar(select(AuditLog).where(AuditLog.action == "user.delete"))
+    assert log is not None and log.entity_id == user.id
+
+
+async def test_delete_user_rejects_self_and_assigned_referee(session: AsyncSession) -> None:
+    admin = await make_user(session, login="adm-del", role=UserRole.ADMIN)
+    referee = await make_user(session, login="ref-busy", role=UserRole.REFEREE)
+    season = await make_season(session)
+    tournament = await make_tournament(session, season)
+    home, away = await make_team(session), await make_team(session)
+    match = await make_match(session, tournament, home, away)
+    session.add(MatchReferee(match_id=match.id, user_id=referee.id))
+    await session.flush()
+
+    with pytest.raises(ConflictError) as self_exc:
+        await users_service.delete_user(session, admin.id, actor_id=admin.id)
+    assert self_exc.value.code == "CANNOT_DELETE_SELF"
+
+    with pytest.raises(ConflictError) as ref_exc:
+        await users_service.delete_user(session, referee.id, actor_id=admin.id)
+    assert ref_exc.value.code == "USER_ASSIGNED_AS_REFEREE"

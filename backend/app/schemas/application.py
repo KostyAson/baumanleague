@@ -103,3 +103,21 @@ class TransferDeclineRequest(BaseModel):
     """Отказ прежней команды от перехода с необязательным комментарием (ТЗ, 6.3)."""
 
     comment: str | None = None
+
+
+# --- Схемы панели админа для заявок (задачи 3.10, 3.11) --------------------------------------
+
+
+class AdminApplicationCreate(ApplicationCreate):
+    """Подача заявки админом за команду (задача 3.10). `team_id` — команда, подавшая заявку.
+
+    Остальные поля — как у `ApplicationCreate`; трансферное окно админ не проверяет.
+    """
+
+    team_id: int
+
+
+class ApplicationDeclineRequest(BaseModel):
+    """Отказ админа за прежнюю команду с необязательным комментарием (задача 3.11)."""
+
+    comment: str | None = None
