@@ -284,6 +284,7 @@ ENDPOINT_AUDIT_ACTIONS: dict[tuple[str, str], frozenset[str]] = {
     ("PATCH", "/admin/player-awards/{award_id}"): frozenset({"player_award.update"}),
     ("DELETE", "/admin/player-awards/{award_id}"): frozenset({"player_award.delete"}),
     # --- капитан: команда, игроки, исключение ---
+    ("PUT", "/captain/team/captain"): frozenset({"team.set_captain"}),
     ("PUT", "/captain/team/logo"): frozenset({"team.set_logo"}),
     ("PUT", "/captain/team/photo"): frozenset({"team.set_photo"}),
     ("DELETE", "/captain/team/photo"): frozenset({"team.delete_photo"}),

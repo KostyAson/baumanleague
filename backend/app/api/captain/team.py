@@ -1,4 +1,5 @@
-"""Панель капитана: команда, логотип и фото, игроки, исключение (ТЗ, 4.1–4.3, 6.4, 6.10; задача 4.9).
+"""Панель капитана: команда, логотип и фото, капитан, игроки, исключение
+(ТЗ, 4.1–4.3, 6.4, 6.10, раздел 14 п. 1; задачи 4.9, 1.1 плана исправлений).
 
 Доступ только для аккаунта команды (роль `captain`): зависимости `CurrentUser` и `CaptainTeam`.
 Аккаунт действует только в рамках своей команды (`user.team_id`).
@@ -12,8 +13,9 @@ from app.schemas.common import ErrorResponse, MediaFileOut
 from app.schemas.player import PlayerAdminOut, PlayerUpdate
 from app.schemas.season import DivisionRef, PlayerRef
 from app.schemas.squad import MembershipOut
-from app.schemas.team import CaptainSquadPlayer, CaptainTeamOut
+from app.schemas.team import CaptainSquadPlayer, CaptainTeamOut, TeamCaptainUpdate
 from app.services import files, players, queries, squads
+from app.services import teams as teams_service
 
 router = APIRouter(prefix="/captain", tags=["captain: team"])
 
@@ -21,7 +23,7 @@ _ERRORS = {
     400: {"model": ErrorResponse, "description": "Некорректные данные"},
     403: {"model": ErrorResponse, "description": "Игрок не из вашего состава"},
     404: {"model": ErrorResponse, "description": "Игрок или команда не найдены"},
-    409: {"model": ErrorResponse, "description": "Конфликт (закрытый протокол)"},
+    409: {"model": ErrorResponse, "description": "Конфликт (игрок — капитан другой команды)"},
     422: {"model": ErrorResponse, "description": "Ошибка валидации или файла"},
 }
 
@@ -64,6 +66,31 @@ async def _ensure_own_squad_player(session: SessionDep, team, player_id: int) ->
 async def get_my_team(session: SessionDep, team: CaptainTeam) -> CaptainTeamOut:
     """Команда аккаунта, её дивизион, капитан и активный состав (ТЗ, 4.3)."""
     return await _team_out(session, team)
+
+
+@router.put(
+    "/team/captain",
+    response_model=CaptainTeamOut,
+    responses=_ERRORS,
+    summary="Назначить, сменить или снять капитана команды",
+)
+async def set_team_captain(
+    payload: TeamCaptainUpdate,
+    session: SessionDep,
+    user: CurrentUser,
+    team: CaptainTeam,
+) -> CaptainTeamOut:
+    """Аккаунт команды меняет капитана своей команды (ТЗ, раздел 14 п. 1).
+
+    Капитан может не состоять в команде и играть за другую (ТЗ, 4.2); игрок — капитан только
+    одной команды (`PLAYER_ALREADY_CAPTAIN`). `player_id = null` снимает капитана.
+    """
+    await teams_service.set_captain(
+        session, team.id, payload.player_id, actor_id=user.id
+    )
+    result = await _team_out(session, team)
+    await session.commit()
+    return result
 
 
 @router.put(

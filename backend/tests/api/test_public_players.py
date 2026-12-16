@@ -68,7 +68,7 @@ async def test_player_detail_with_team_titles_and_awards(api: Api) -> None:
     league = await make_tournament(session, season, division=division, teams=[home, away])
     league.status = TournamentStatus.FINISHED
     match = await make_match(session, league, home, away, home_score=3, away_score=0)
-    player = await make_player(session, last_name="Капитан")
+    player = await make_player(session, last_name="Капитан", is_legionnaire=True)
     await make_membership(session, player, home, season, joined_on=season.start_date)
     session.add(MatchLineup(match_id=match.id, player_id=player.id, team_id=home.id))
     session.add(
@@ -84,6 +84,7 @@ async def test_player_detail_with_team_titles_and_awards(api: Api) -> None:
     assert body["team"] == {"id": home.id, "name": home.name, "short_name": home.short_name}
     assert body["captain_of"] == {"id": home.id, "name": home.name, "short_name": home.short_name}
     assert body["birth_date"] is None
+    assert body["is_legionnaire"] is True
     assert body["titles"] == [
         {
             "tournament_id": league.id,
@@ -95,7 +96,6 @@ async def test_player_detail_with_team_titles_and_awards(api: Api) -> None:
         }
     ]
     assert {award["category"] for award in body["awards"]} == {"goals", "goal_contributions"}
-    assert "is_legionnaire" not in body
 
 
 async def test_player_detail_free_agent(api: Api) -> None:
@@ -106,6 +106,7 @@ async def test_player_detail_free_agent(api: Api) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["team"] is None and body["captain_of"] is None
+    assert body["is_legionnaire"] is False
     assert body["titles"] == [] and body["awards"] == []
 
 

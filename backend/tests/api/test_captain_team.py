@@ -60,6 +60,79 @@ async def test_captain_endpoints_require_captain(api: Api) -> None:
     assert response.json()["detail"]["code"] == "FORBIDDEN"
 
 
+async def test_captain_can_set_change_and_clear_team_captain(api: Api) -> None:
+    team, header = await _captain(api)
+    first = await make_player(api.session)
+    second = await make_player(api.session)
+    other_team = await make_team(api.session)
+    other_team.captain_player_id = first.id
+    await api.session.flush()
+
+    # игрок уже капитан другой команды
+    taken = await api.client.put(
+        "/api/v1/captain/team/captain",
+        headers={"Authorization": header},
+        json={"player_id": first.id},
+    )
+    assert taken.status_code == 409
+    assert taken.json()["detail"]["code"] == "PLAYER_ALREADY_CAPTAIN"
+
+    # назначение
+    assigned = await api.client.put(
+        "/api/v1/captain/team/captain",
+        headers={"Authorization": header},
+        json={"player_id": second.id},
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()["captain"]["id"] == second.id
+    assert assigned.json()["id"] == team.id
+
+    # смена (прежний капитан становится свободен для назначения)
+    await api.session.refresh(other_team)
+    other_team.captain_player_id = None
+    await api.session.flush()
+    changed = await api.client.put(
+        "/api/v1/captain/team/captain",
+        headers={"Authorization": header},
+        json={"player_id": first.id},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["captain"]["id"] == first.id
+
+    # снятие
+    cleared = await api.client.put(
+        "/api/v1/captain/team/captain",
+        headers={"Authorization": header},
+        json={"player_id": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["captain"] is None
+
+    audit = list(
+        await api.session.scalars(
+            select(AuditLog).where(AuditLog.action == "team.set_captain").order_by(AuditLog.id)
+        )
+    )
+    assert len(audit) == 3 and all(entry.entity_id == team.id for entry in audit)
+
+
+async def test_set_team_captain_requires_captain_and_is_audited(api: Api) -> None:
+    guest = await api.client.put(
+        "/api/v1/captain/team/captain", json={"player_id": None}
+    )
+    assert guest.status_code == 401
+
+    await make_user(api.session, login="admin", password=PASSWORD, role=UserRole.ADMIN)
+    header = await _login(api.client, "admin", PASSWORD)
+    forbidden = await api.client.put(
+        "/api/v1/captain/team/captain",
+        headers={"Authorization": header},
+        json={"player_id": None},
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["detail"]["code"] == "FORBIDDEN"
+
+
 async def test_get_my_team_returns_squad_and_captain(api: Api) -> None:
     team, header = await _captain(api)
     season = await make_season(api.session)

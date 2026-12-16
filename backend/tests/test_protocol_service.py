@@ -50,6 +50,8 @@ SEASON_END = date(2026, 12, 31)
 MATCH_DATE = datetime(2026, 5, 1, 12, tzinfo=UTC)
 FUTURE = datetime(2999, 1, 1, 12, tzinfo=UTC)
 PAST = datetime(2000, 1, 1, 12, tzinfo=UTC)
+# Матч уже начался, но дата матча внутри сезона — для проверок состава
+PAST_IN_SEASON = datetime(2026, 4, 1, 12, tzinfo=UTC)
 
 
 async def make_match_with_teams(
@@ -252,12 +254,35 @@ async def test_captain_can_change_own_lineup_before_match(session: AsyncSession)
     assert len(lineup) == 2
 
 
-async def test_captain_locked_after_match_start(session: AsyncSession) -> None:
-    match, home, away, season, _ = await make_match_with_teams(session, scheduled_at=PAST)
+async def test_captain_can_change_own_lineup_after_match_start(session: AsyncSession) -> None:
+    """Пока протокол открыт, состав меняется в любое время, даже после начала матча (ТЗ, 14 п. 8)."""
+    match, home, away, season, _ = await make_match_with_teams(
+        session, scheduled_at=PAST_IN_SEASON
+    )
+    gk, other = await add_members(session, home, season, 2)
+
+    lineup = await set_lineup(
+        session,
+        match.id,
+        home.id,
+        [(gk.id, 1, True), (other.id, 2, False)],
+        captain_team_id=home.id,
+    )
+    assert len(lineup) == 2
+
+
+async def test_captain_rejected_after_protocol_closed(session: AsyncSession) -> None:
+    match, home, away, season, _ = await make_match_with_teams(
+        session, scheduled_at=PAST_IN_SEASON
+    )
+    gk = (await add_members(session, home, season, 1))[0]
+    await set_lineup(session, match.id, home.id, [(gk.id, 1, True)], captain_team_id=home.id)
+    match.protocol_status = ProtocolStatus.CLOSED
+    await session.flush()
 
     with pytest.raises(AppError) as exc:
-        await set_lineup(session, match.id, home.id, [(1, 1, True)], captain_team_id=home.id)
-    assert exc.value.code == "LINEUP_LOCKED"
+        await set_lineup(session, match.id, home.id, [(gk.id, 1, True)], captain_team_id=home.id)
+    assert exc.value.code == "PROTOCOL_CLOSED"
 
 
 async def test_captain_cannot_change_foreign_lineup(session: AsyncSession) -> None:

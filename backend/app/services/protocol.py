@@ -4,8 +4,8 @@
 пишется в аудит. Проверки при закрытии протокола — из раздела 8 ТЗ.
 
 «Дата матча» для проверки членства — дата `scheduled_at` в часовом поясе лиги (`settings.timezone`).
-Правку состава аккаунтом команды ограничивают параметром `captain_team_id` (вопрос 3 ТЗ): менять
-можно только свой состав и только до `scheduled_at` матча.
+Правку состава аккаунтом команды ограничивает параметр `captain_team_id` (ТЗ, раздел 14 п. 8):
+менять можно только свой состав, но в любое время, пока протокол не закрыт.
 
 Продвижение победителя по сетке кубка, определение победителя суперкубка и обновление статуса
 турнира выполняются после фиксации результата (`close_protocol`) и при повторном открытии
@@ -14,7 +14,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -115,19 +115,16 @@ async def set_lineup(
     участвует в матче, каждый игрок состоит в команде на дату матча, ровно один вратарь,
     игроки не повторяются.
 
-    `captain_team_id` задаётся для аккаунта команды: менять можно только свой состав и только
-    до `scheduled_at` матча, иначе `LINEUP_LOCKED` (вопрос 3 ТЗ). Судья и админ ограничения
-    не имеют (`captain_team_id=None`).
+    `captain_team_id` задаётся для аккаунта команды: менять можно только свой состав (ТЗ,
+    раздел 14 п. 8), иначе 403. Время матча роли не играет: состав меняется, пока протокол не
+    закрыт (`PROTOCOL_CLOSED`). Судья и админ ограничения не имеют (`captain_team_id=None`).
     """
     match = await get_match(session, match_id)
     _ensure_open(match)
     if team_id not in (match.home_team_id, match.away_team_id):
         raise AppError("TEAM_NOT_IN_MATCH", "Команда не участвует в этом матче")
-    if captain_team_id is not None:
-        if captain_team_id != team_id:
-            raise PermissionDeniedError("Аккаунт команды может менять только свой состав")
-        if match.scheduled_at is not None and datetime.now(UTC) >= match.scheduled_at:
-            raise AppError("LINEUP_LOCKED", "Состав можно менять только до начала матча")
+    if captain_team_id is not None and captain_team_id != team_id:
+        raise PermissionDeniedError("Аккаунт команды может менять только свой состав")
 
     player_ids = [player_id for player_id, _, _ in players]
     if len(set(player_ids)) != len(player_ids):

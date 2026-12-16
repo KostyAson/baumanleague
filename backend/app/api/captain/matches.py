@@ -1,11 +1,10 @@
-"""Панель капитана: матчи команды и состав на матч (ТЗ, 4.3, 3.7, раздел 8; задача 4.12).
+"""Панель капитана: матчи команды и состав на матч (ТЗ, 4.3, 3.7, раздел 8, раздел 14 п. 8;
+задача 4.12).
 
 Доступ только для аккаунта команды (зависимость `CaptainTeam`). Капитан видит матчи своей команды
-с незакрытым протоколом и может выставить состав только на свою команду и только до начала матча
-(`LINEUP_LOCKED`, вопрос 3 ТЗ).
+с незакрытым протоколом и может выставить состав только на свою команду, но в любое время,
+пока протокол не закрыт (ТЗ, раздел 14 п. 8).
 """
-
-from datetime import UTC, datetime
 
 from fastapi import APIRouter
 from sqlalchemy import select
@@ -32,7 +31,7 @@ _ERRORS = {
     400: {"model": ErrorResponse, "description": "Команда не участвует в матче"},
     403: {"model": ErrorResponse, "description": "Можно менять только свой состав"},
     404: {"model": ErrorResponse, "description": "Матч или команда не найдены"},
-    409: {"model": ErrorResponse, "description": "Конфликт (закрытый протокол, состав заблокирован)"},
+    409: {"model": ErrorResponse, "description": "Конфликт (закрытый протокол)"},
     422: {"model": ErrorResponse, "description": "Ошибка валидации"},
 }
 
@@ -68,9 +67,7 @@ async def _lineup_out(session: SessionDep, match, team) -> CaptainLineupOut:
         for entry in squad
     ]
 
-    locked = match.protocol_status == ProtocolStatus.CLOSED or (
-        match.scheduled_at is not None and datetime.now(UTC) >= match.scheduled_at
-    )
+    locked = match.protocol_status == ProtocolStatus.CLOSED
     return CaptainLineupOut(
         match_id=match.id,
         team=TeamRef.model_validate(team),
@@ -122,7 +119,7 @@ async def get_lineup(
 async def set_lineup(
     match_id: int, payload: LineupUpdate, session: SessionDep, user: CurrentUser, team: CaptainTeam
 ) -> CaptainLineupOut:
-    """Полная замена состава своей команды до начала матча (ТЗ, раздел 8; вопрос 3)."""
+    """Полная замена состава своей команды, пока протокол не закрыт (ТЗ, раздел 8, 14 п. 8)."""
     players = [
         (entry.player_id, entry.shirt_number, entry.is_goalkeeper) for entry in payload.players
     ]

@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from httpx import AsyncClient
 
-from app.models.enums import UserRole
+from app.models.enums import ProtocolStatus, UserRole
 from tests.conftest import Api
 from tests.factories import (
     make_match,
@@ -119,18 +119,49 @@ async def test_set_lineup_and_goalkeeper_required(api: Api) -> None:
     assert bad.json()["detail"]["code"] == "GOALKEEPER_REQUIRED"
 
 
-async def test_lineup_locked_after_match_start(api: Api) -> None:
+async def test_lineup_editable_after_match_start_until_protocol_closed(api: Api) -> None:
+    """После начала матча состав меняется, пока протокол открыт (ТЗ, раздел 14 п. 8)."""
     past = datetime.now(UTC) - timedelta(days=1)
-    match, _t, _home, _away, gk, _player, header = await _playable(api, scheduled_at=past)
+    match, _t, _home, _away, gk, player, header = await _playable(api, scheduled_at=past)
+
+    info = await api.client.get(
+        f"/api/v1/captain/matches/{match.id}/lineup", headers={"Authorization": header}
+    )
+    assert info.status_code == 200
+    assert info.json()["locked"] is False
+
+    response = await api.client.put(
+        f"/api/v1/captain/matches/{match.id}/lineup",
+        headers={"Authorization": header},
+        json={
+            "players": [
+                {"player_id": gk.id, "is_goalkeeper": True},
+                {"player_id": player.id, "shirt_number": 9},
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert len(response.json()["lineup"]) == 2
+
+
+async def test_lineup_locked_when_protocol_closed(api: Api) -> None:
+    match, _t, _home, _away, gk, _player, header = await _playable(api)
+    match.protocol_status = ProtocolStatus.CLOSED
+    await api.session.flush()
+
+    info = await api.client.get(
+        f"/api/v1/captain/matches/{match.id}/lineup", headers={"Authorization": header}
+    )
+    assert info.status_code == 200
+    assert info.json()["locked"] is True
 
     response = await api.client.put(
         f"/api/v1/captain/matches/{match.id}/lineup",
         headers={"Authorization": header},
         json={"players": [{"player_id": gk.id, "is_goalkeeper": True}]},
     )
-
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "LINEUP_LOCKED"
+    assert response.json()["detail"]["code"] == "PROTOCOL_CLOSED"
 
 
 async def test_lineup_team_not_in_match(api: Api) -> None:

@@ -45,3 +45,57 @@
   Для наполнения демо-данными есть `python -m scripts.seed` и `python -m scripts.create_admin`.
 - Резервная копия прежних данных сохранена (см. 0.1), при необходимости её можно восстановить.
 
+## Этап 1. Решение по разделу 14 ТЗ — выполнен
+
+### 1.1 Капитан команды через аккаунт команды — готово
+- `PUT /captain/team/captain` (`app/api/captain/team.py`): тело `TeamCaptainUpdate` (`player_id`, `null` —
+  снять), вызов `teams.set_captain(session, team.id, payload.player_id, actor_id=user.id)`, ответ
+  `CaptainTeamOut` (команда, дивизион, новый капитан и состав). Секретов в ответе нет.
+- В `tests/api/test_permissions.py` добавлена строка карты аудита: `PUT /captain/team/captain` →
+  `team.set_captain` (действие уже писалось сервисом `teams.set_captain`).
+- Тесты: `tests/api/test_captain_team.py::test_captain_can_set_change_and_clear_team_captain`
+  (409 `PLAYER_ALREADY_CAPTAIN` для капитана другой команды, назначение, смена, снятие, 3 записи аудита)
+  и `test_set_team_captain_requires_captain_and_is_audited` (401 для гостя, 403 для админа).
+  Аудит и права по всем эндпоинтам панелей — параметризованный тест в `test_permissions.py`.
+
+### 1.2 Признак «легионер» в публичном профиле игрока — готово
+- `schemas/player.py`: в `PlayerDetail` добавлено `is_legionnaire: bool = False`; `api/public/players.py`
+  заполняет его из `player.is_legionnaire`. В списке `GET /players` признака нет (не менялось).
+- `tests/api/test_public_players.py`: вместо проверки отсутствия — проверка `is_legionnaire is True` в
+  профиле легионера (`test_player_detail_with_team_titles_and_awards`) и `is False` у свободного агента
+  (`test_player_detail_free_agent`).
+- Обновлены docstring'и `schemas/player.py` и `schemas/season.py` (в схемах сезона признака нет).
+
+### 1.3 Состав команды до закрытия протокола — готово
+- `services/protocol.py::set_lineup`: убрана проверка `scheduled_at` для `captain_team_id`; осталась
+  «только своя команда» (403). `LINEUP_LOCKED` больше не используется. Закрытый протокол, как и раньше,
+  даёт `PROTOCOL_CLOSED`.
+- `api/captain/matches.py`: `locked = match.protocol_status == ProtocolStatus.CLOSED` (убрана часть
+  про время начала матча), лишние импорты `datetime`/`UTC` удалены, docstring'и и описания ошибок
+  обновлены.
+- Тесты: в `tests/test_protocol_service.py` вместо `test_captain_locked_after_match_start` —
+  `test_captain_can_change_own_lineup_after_match_start` (матч в прошлом, дата внутри сезона — состав
+  меняется) и `test_captain_rejected_after_protocol_closed` (`PROTOCOL_CLOSED`);
+  в `tests/api/test_captain_matches.py` — `test_lineup_editable_after_match_start_until_protocol_closed`
+  (`locked=false`, состав меняется после начала матча) и `test_lineup_locked_when_protocol_closed`
+  (`locked=true`, `PROTOCOL_CLOSED`; прежний `test_lineup_closed_protocol` по-прежнему покрывает
+  `set_lineup` на закрытом протоколе).
+
+### 1.4 Документация под раздел 14 — готово (кроме `implemented.md` и `struct.md`)
+- `TZ.md`: §4.2 (капитана может менять и аккаунт команды), таблица §4.3 (капитан — своей командой,
+  состав — «в том числе после его начала»), §5 п. 8 (признак «легионер» в профиле игрока, убрана
+  строка «публично не показывается»), §10 (в публичных — `is_legionnaire` у `GET /players/{id}`,
+  у капитана — `PUT /captain/team/captain`, состав «пока протокол не закрыт»), §11 (персональные
+  данные — признак показывается), §14 п. 1 и п. 8 уточнены (нумерация «п. 1»/«п. 7»/«п. 8» теперь
+  используется как ссылка).
+- `plan.md`: ответы на вопросы 2 и 3 (§0.1), задача 2.5 (протокол — состав команды), §3.5 (наличие
+  `is_legionnaire`), задача 4.9 (`PUT /captain/team/captain`), задача 4.10 (оговорка про «легионер
+  только в панели» снята), задача 4.12 (состав до закрытия протокола, `locked` = протокол закрыт).
+- `implemented.md` и `struct.md` по договорённости не менялись (файлы принадлежат root); в них остались
+  старые формулировки про `LINEUP_LOCKED` и «признак отсутствует» — поправить при следующей правке
+  этих файлов.
+- Проверка: `pytest` — 763 теста, все проходят (~114 с), покрытие 98.61%; `alembic check` — «No new
+  upgrade operations detected».
+- Изменения рабочей копии закоммичены не были: `.git/` принадлежит root, `git commit` без sudo
+  недоступен — коммит делает заказчик.
+

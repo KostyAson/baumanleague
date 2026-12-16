@@ -95,7 +95,8 @@ async def list_players(
 
 @router.get("/{player_id}", response_model=PlayerDetail, responses=_PLAYER_NOT_FOUND)
 async def get_player_detail(player_id: int, session: SessionDep) -> PlayerDetail:
-    """Профиль игрока (ТЗ, 5 п. 8): команда или свободный агент, капитанство, титулы, награды."""
+    """Профиль игрока (ТЗ, 5 п. 8): команда или свободный агент, признак «легионер», капитанство,
+    титулы, награды."""
     player = await get_player(session, player_id)
     team = await queries.get_player_current_team(session, player.id)
     captain_of = await queries.get_player_captain_of(session, player.id)
@@ -108,6 +109,7 @@ async def get_player_detail(player_id: int, session: SessionDep) -> PlayerDetail
         middle_name=player.middle_name,
         photo_url=player.photo_url,
         birth_date=player.birth_date,
+        is_legionnaire=player.is_legionnaire,
         team=TeamRef.model_validate(team) if team else None,
         captain_of=TeamRef.model_validate(captain_of) if captain_of else None,
         titles=[_trophy_out(trophy) for trophy in titles],
