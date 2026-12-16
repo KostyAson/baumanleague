@@ -62,6 +62,26 @@ async def test_open_season_switches_current(
     assert (await get_current_season(session)).id == spring.id
 
 
+async def test_open_season_handles_membership_joined_after_season_end(
+    session: AsyncSession, autumn: Season, spring: Season
+) -> None:
+    """Членство, начавшееся позже конца прошлого сезона, не даёт даты ухода раньше прихода."""
+    team = await make_team(session)
+    player = await make_player(session)
+    # приход позже конца сезона (например, заявка проведена задним числом)
+    membership = await make_membership(
+        session, player, team, autumn, joined_on=date(2026, 1, 15)
+    )
+
+    opened, carried = await open_season(session, spring.id, actor_id=None)
+
+    assert carried == 1
+    await session.refresh(membership)
+    assert (membership.left_on, membership.left_via) == (date(2026, 1, 15), LeftVia.SEASON_END)
+    new = await squads.get_active_membership(session, player.id)
+    assert new is not None and new.season_id == spring.id
+
+
 async def test_open_season_carries_over_active_squads(
     session: AsyncSession, autumn: Season, spring: Season
 ) -> None:

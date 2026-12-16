@@ -28,7 +28,7 @@ from app.models import (
     Tournament,
     TournamentTeam,
 )
-from app.models.enums import JoinedVia, LeftVia, TournamentStatus, TournamentType
+from app.models.enums import JoinedVia, LeftVia, MatchStatus, TournamentStatus, TournamentType
 from app.services.audit import log_action
 from app.services.catalog import get_award_type
 from app.services.players import get_player
@@ -177,14 +177,19 @@ async def get_player_titles(session: AsyncSession, player_id: int) -> list[Troph
     """Титулы игрока: призовые места команды, за которую он выходил на поле (ТЗ, 7).
 
     В лигах учитываются 1-е, 2-е и 3-е места по таблице, в кубке и суперкубке — только победа.
-    Титул получает игрок, сыгравший хотя бы один матч турнира за призовую команду.
+    Титул получает игрок, сыгравший хотя бы один матч турнира за призовую команду. Матч
+    считается сыгранным, если он `finished` и без технического результата (ТЗ, раздел 8).
     """
     appearances = list(
         await session.execute(
             select(Match.tournament_id, MatchLineup.team_id)
             .select_from(MatchLineup)
             .join(Match, Match.id == MatchLineup.match_id)
-            .where(MatchLineup.player_id == player_id)
+            .where(
+                MatchLineup.player_id == player_id,
+                Match.status == MatchStatus.FINISHED,
+                Match.technical_result.is_(None),
+            )
             .distinct()
         )
     )

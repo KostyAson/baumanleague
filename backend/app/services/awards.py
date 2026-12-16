@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Match, MatchLineup, Season, Team, Tournament
-from app.models.enums import TournamentStatus, TournamentType
+from app.models.enums import MatchStatus, TournamentStatus, TournamentType
 from app.services.players import get_player
 from app.services.seasons import get_season
 from app.services.stats import PlayerStats, compute_stats, fold, rank_players
@@ -94,7 +94,10 @@ async def _leaders_for_tournament(
 async def _leading_teams(
     session: AsyncSession, pairs: set[tuple[int, int]]
 ) -> dict[tuple[int, int], int]:
-    """Для пар (игрок, турнир) — команда с наибольшим числом его выходов на поле."""
+    """Для пар (игрок, турнир) — команда с наибольшим числом его выходов на поле.
+
+    Считаются только сыгранные матчи (`finished` без технического результата) — как в статистике.
+    """
     if not pairs:
         return {}
     player_ids = {player_id for player_id, _ in pairs}
@@ -111,6 +114,8 @@ async def _leading_teams(
         .where(
             MatchLineup.player_id.in_(player_ids),
             Match.tournament_id.in_(tournament_ids),
+            Match.status == MatchStatus.FINISHED,
+            Match.technical_result.is_(None),
         )
         .group_by(MatchLineup.player_id, Match.tournament_id, MatchLineup.team_id)
     )

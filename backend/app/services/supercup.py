@@ -6,11 +6,11 @@
 протокола. Сервисы делают flush, но не commit; каждое изменение пишется в аудит.
 """
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Division, Match, Team, Tournament
+from app.models import Division, Match, MatchEvent, MatchLineup, Team, Tournament, TournamentTeam
 from app.models.enums import MatchStatus, ProtocolStatus, TournamentStatus, TournamentType
 from app.services.audit import log_action
 from app.services.bracket import match_winner
@@ -99,6 +99,43 @@ async def set_supercup_participants(
     )
 
 
+async def _sync_participants(
+    session: AsyncSession, tournament_id: int, team_ids: tuple[int, int]
+) -> None:
+    """Синхронизирует `tournament_team` суперкубка с участниками матча.
+
+    Лишние участники удаляются, недостающие добавляются: ручное назначение победителя
+    (`tournament_status.set_winner`) требует записи `tournament_team`, а публичная
+    страница турнира показывает участников из неё (ТЗ, 3.5, 5 п. 3).
+    """
+    rows = {
+        row.team_id: row
+        for row in await session.scalars(
+            select(TournamentTeam).where(TournamentTeam.tournament_id == tournament_id)
+        )
+    }
+    for team_id, row in rows.items():
+        if team_id not in team_ids:
+            await session.delete(row)
+    for team_id in team_ids:
+        if team_id not in rows:
+            session.add(TournamentTeam(tournament_id=tournament_id, team_id=team_id))
+    await session.flush()
+
+
+async def _clear_match_data(session: AsyncSession, match: Match) -> None:
+    """При смене участников суперкубка очищаются составы, события, счёт и MVP матча."""
+    await session.execute(delete(MatchLineup).where(MatchLineup.match_id == match.id))
+    await session.execute(delete(MatchEvent).where(MatchEvent.match_id == match.id))
+    match.home_score = None
+    match.away_score = None
+    match.home_penalties = None
+    match.away_penalties = None
+    match.mvp_player_id = None
+    match.technical_result = None
+    await session.flush()
+
+
 async def _store_participants(
     session: AsyncSession,
     season_id: int,
@@ -130,9 +167,12 @@ async def _store_participants(
     else:
         if match.protocol_status == ProtocolStatus.CLOSED:
             raise ConflictError("PROTOCOL_CLOSED", "Протокол суперкубка уже закрыт")
+        if (match.home_team_id, match.away_team_id) != (home_team_id, away_team_id):
+            await _clear_match_data(session, match)
         match.home_team_id = home_team_id
         match.away_team_id = away_team_id
     await session.flush()
+    await _sync_participants(session, tournament.id, (home_team_id, away_team_id))
     await log_action(
         session,
         actor_id,

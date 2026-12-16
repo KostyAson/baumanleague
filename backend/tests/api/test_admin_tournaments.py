@@ -215,6 +215,23 @@ async def test_generate_league_schedule_and_create_match(api: Api) -> None:
     assert updated.json()["round"] == 4
     assert updated.json()["scheduled_at"].startswith("2026-05-08T18:30:00")
 
+    # явный null в необязательных полях: дата и площадка очищаются, тур — 422
+    cleared = await api.client.patch(
+        f"/api/v1/admin/matches/{match_id}",
+        headers={"Authorization": header},
+        json={"scheduled_at": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["scheduled_at"] is None
+
+    null_round = await api.client.patch(
+        f"/api/v1/admin/matches/{match_id}",
+        headers={"Authorization": header},
+        json={"round": None},
+    )
+    assert null_round.status_code == 422
+    assert null_round.json()["detail"]["code"] == "VALIDATION_ERROR"
+
     postponed = await api.client.post(
         f"/api/v1/admin/matches/{match_id}/postpone",
         headers={"Authorization": header},
@@ -311,6 +328,22 @@ async def test_supercup_determine_and_set_participants(api: Api) -> None:
     )
     assert not_supercup.status_code == 400
     assert not_supercup.json()["detail"]["code"] == "NOT_A_SUPERCUP"
+
+    # публичная страница турнира отдаёт двух участников суперкубка
+    public = await api.client.get(f"/api/v1/tournaments/{supercup_id}")
+    assert public.status_code == 200
+    assert {item["team"]["id"] for item in public.json()["teams"]} == {
+        cup_winner.id,
+        league_winner.id,
+    }
+    # ручное назначение победителя суперкубка доступно
+    winner = await api.client.put(
+        f"/api/v1/admin/tournaments/{supercup_id}/winner",
+        headers={"Authorization": header},
+        json={"team_id": league_winner.id},
+    )
+    assert winner.status_code == 200
+    assert winner.json()["winner_team_id"] == league_winner.id
 
 
 async def test_finish_tournament_and_set_winner(api: Api) -> None:

@@ -609,6 +609,28 @@ async def test_get_player_awards_overview(session: AsyncSession) -> None:
     assert manual[0].award_type == "MVP сезона"
 
 
+async def test_get_stats_leaders_team_ignores_non_played_matches(
+    session: AsyncSession, world: World
+) -> None:
+    """Команда в рейтинге считается только по сыгранным матчам (finished без технического)."""
+    scorer = await make_player(session, last_name="Голев")
+    other_team = await make_team(session)
+    session.add(MatchLineup(match_id=world.m1.id, player_id=scorer.id, team_id=world.a.id))
+    session.add(
+        MatchEvent(match_id=world.m1.id, team_id=world.a.id, type=EventType.GOAL, player_id=scorer.id)
+    )
+    # матч отменён: состав в другой команде не должен менять команду в рейтинге
+    cancelled = await make_match(
+        session, world.league, other_team, world.c, round=4, status=MatchStatus.CANCELLED
+    )
+    session.add(MatchLineup(match_id=cancelled.id, player_id=scorer.id, team_id=other_team.id))
+    await session.flush()
+
+    leaders = await queries.get_stats_leaders(session, "goals", tournament_id=world.league.id)
+    assert [line.player.id for line in leaders] == [scorer.id]
+    assert leaders[0].team is not None and leaders[0].team.id == world.a.id
+
+
 async def test_get_stats_leaders_with_team(session: AsyncSession, world: World) -> None:
     scorer = await make_player(session, last_name="Голев")
     session.add(MatchLineup(match_id=world.m1.id, player_id=scorer.id, team_id=world.a.id))

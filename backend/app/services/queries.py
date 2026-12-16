@@ -816,11 +816,16 @@ async def _player_teams(
 ) -> dict[int, int]:
     """Команда игрока — та, за которую он выходил на поле чаще всего (ТЗ, 7).
 
-    Фильтр по турниру или сезону: для рейтингов турнира и сезона соответственно.
+    Фильтр по турниру или сезону: для рейтингов турнира и сезона соответственно. Считаются
+    только сыгранные матчи (`finished` без технического результата) — как в статистике.
     """
     if not player_ids:
         return {}
-    conditions: list = [MatchLineup.player_id.in_(player_ids)]
+    conditions: list = [
+        MatchLineup.player_id.in_(player_ids),
+        Match.status == MatchStatus.FINISHED,
+        Match.technical_result.is_(None),
+    ]
     stmt = select(MatchLineup.player_id, MatchLineup.team_id, func.count()).join(
         Match, Match.id == MatchLineup.match_id
     )

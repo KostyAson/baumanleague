@@ -58,6 +58,10 @@ _INTEGRITY_ERRORS: dict[str, tuple[str, str]] = {
         "PLAYER_HAS_PENDING_APPLICATION",
         "По игроку уже есть заявка на рассмотрении",
     ),
+    "uq_squad_application_new_player_pending": (
+        "PLAYER_HAS_PENDING_APPLICATION",
+        "По такому игроку уже есть нерассмотренная заявка на добавление",
+    ),
     "uq_team_captain_player_id": (
         "PLAYER_ALREADY_CAPTAIN",
         "Игрок уже является капитаном другой команды",

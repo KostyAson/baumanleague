@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.models import MatchLineup, Season, Team
-from app.models.enums import JoinedVia, LeftVia, MatchStatus, ProtocolStatus
+from app.models import MatchEvent, MatchLineup, Season, Team
+from app.models.enums import EventType, JoinedVia, LeftVia, MatchStatus, ProtocolStatus
 from app.services import squads
 from tests.factories import (
     make_match,
@@ -87,6 +87,59 @@ async def test_release_clears_only_open_future_lineups(
     rows = list(await session.scalars(select(MatchLineup.match_id)))
     assert rows == [closed.id]  # состав закрытого протокола не меняется
     assert closed.protocol_status == ProtocolStatus.CLOSED and future.status == MatchStatus.SCHEDULED
+
+
+async def test_release_clears_player_events_in_open_matches(
+    session: AsyncSession, season: Season
+) -> None:
+    """Исключение убирает из открытых матчей и события игрока, и его ассистентство."""
+    team, rival = await make_team(session), await make_team(session)
+    player, _ = await roster_player(session, team, season)
+    partner, _ = await roster_player(session, team, season)
+    tournament = await make_tournament(session, season)
+    future = await make_match(session, tournament, team, rival)
+    closed = await make_match(session, tournament, team, rival, home_score=1, away_score=0, round=2)
+    for match in (future, closed):
+        session.add(MatchLineup(match_id=match.id, player_id=player.id, team_id=team.id))
+        session.add(MatchLineup(match_id=match.id, player_id=partner.id, team_id=team.id))
+        session.add(
+            MatchEvent(
+                match_id=match.id, team_id=team.id, type=EventType.GOAL, player_id=partner.id,
+                assist_player_id=player.id,
+            )
+        )
+        session.add(
+            MatchEvent(
+                match_id=match.id, team_id=team.id, type=EventType.GOAL, player_id=player.id
+            )
+        )
+    await session.flush()
+
+    await squads.release_player(session, player.id, actor_id=None, today=TODAY)
+
+    events = list(await session.scalars(select(MatchEvent)))
+    # у закрытого матча события остались как есть, у открытого — ни событий игрока,
+    # ни его ассистентства
+    assert {event.match_id for event in events} == {closed.id}
+    assert len(events) == 2
+    assert any(event.player_id == player.id for event in events)  # закрытый матч не тронут
+    assert any(event.assist_player_id == player.id for event in events)
+
+
+async def test_transfer_clears_events_in_old_team_open_matches(
+    session: AsyncSession, season: Season
+) -> None:
+    team, other, rival = [await make_team(session) for _ in range(3)]
+    player, _ = await roster_player(session, team, season)
+    match = await make_match(session, await make_tournament(session, season), team, rival)
+    session.add(MatchLineup(match_id=match.id, player_id=player.id, team_id=team.id))
+    session.add(
+        MatchEvent(match_id=match.id, team_id=team.id, type=EventType.GOAL, player_id=player.id)
+    )
+    await session.flush()
+
+    await squads.transfer_player(session, player.id, other.id, actor_id=None, today=TODAY)
+    assert list(await session.scalars(select(MatchEvent))) == []
 
 
 async def test_undo_release_restores_membership(session: AsyncSession, season: Season) -> None:

@@ -6,7 +6,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import EventType, MatchStatus, ProtocolStatus, TechnicalResult
 from app.schemas.season import PlayerRef, TeamRef, TournamentRef
@@ -125,11 +125,21 @@ class MatchCreate(BaseModel):
 
 
 class MatchUpdate(BaseModel):
-    """Правка матча: дата, площадка, тур. `null` очищает значение (ТЗ, 3.7)."""
+    """Правка матча: дата, площадка, тур. `null` очищает значение (ТЗ, 3.7).
+
+    `round: null` недопустим (422): тур — обязательное целое число, а не снятие поля.
+    """
 
     scheduled_at: datetime | None = None
     venue_id: int | None = None
     round: int | None = Field(default=None, ge=1)
+
+    @field_validator("round")
+    @classmethod
+    def _round_not_null(cls, value: int | None) -> int | None:
+        if value is None:
+            raise ValueError("round не может быть null")
+        return value
 
 
 class MatchAdminOut(BaseModel):

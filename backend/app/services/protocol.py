@@ -396,6 +396,26 @@ async def _check_penalties(session: AsyncSession, match: Match) -> None:
             raise AppError("PENALTIES_REQUIRED", "Серия пенальти не может быть ничейной")
 
 
+async def _ensure_events_in_lineups(
+    session: AsyncSession, match: Match, events: Sequence[MatchEvent]
+) -> None:
+    """Игрок и ассистент каждого события должны быть в текущих составах, а команда события
+    совпадать с командой игрока (ТЗ, раздел 8)."""
+    if not events:
+        return
+    lineup = await _load_lineup_map(session, match.id)
+    for event in events:
+        team_id = lineup.get(event.player_id)
+        if team_id is None:
+            raise AppError("PLAYER_NOT_IN_LINEUP", "Игрок события не входит в состав матча")
+        if event.team_id != team_id:
+            raise AppError(
+                "PLAYER_NOT_IN_LINEUP", "Игрок события не входит в состав этой команды"
+            )
+        if event.assist_player_id is not None and lineup.get(event.assist_player_id) != team_id:
+            raise AppError("ASSIST_NOT_IN_TEAM", "Ассистент должен быть из той же команды")
+
+
 async def _check_result(session: AsyncSession, match: Match) -> None:
     """Проверки протокола для матча с обычным результатом (ТЗ, раздел 8)."""
     if match.home_team_id is None or match.away_team_id is None:
@@ -405,6 +425,7 @@ async def _check_result(session: AsyncSession, match: Match) -> None:
     if match.home_score != home_goals or match.away_score != away_goals:
         raise AppError("SCORE_MISMATCH", "Счёт не совпадает с событиями матча")
     await _ensure_goalkeepers(session, match)
+    await _ensure_events_in_lineups(session, match, events)
     await _ensure_mvp_in_lineup(session, match)
     await _check_penalties(session, match)
 

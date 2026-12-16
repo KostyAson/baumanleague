@@ -3,7 +3,7 @@
 Пароль генерируется на сервере и показывается один раз — в ответе на создание и на сброс пароля.
 """
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.models.enums import UserRole
 
@@ -29,10 +29,21 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    """Правка аккаунта: ФИО и блокировка. `login` и `role` неизменяемы (ТЗ, 4.3)."""
+    """Правка аккаунта: ФИО и блокировка. `login` и `role` неизменяемы (ТЗ, 4.3).
+
+    `full_name: null` очищает ФИО. `is_active: null` недопустим (422): блокировка — это
+    булево значение, а не снятие поля.
+    """
 
     full_name: str | None = None
     is_active: bool | None = None
+
+    @field_validator("is_active")
+    @classmethod
+    def _is_active_not_null(cls, value: bool | None) -> bool | None:
+        if value is None:
+            raise ValueError("is_active не может быть null")
+        return value
 
 
 class CreatedUserOut(UserOut):

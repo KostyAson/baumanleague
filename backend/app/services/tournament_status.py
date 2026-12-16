@@ -71,13 +71,17 @@ async def update_status_after_close(
 async def update_status_after_reopen(
     session: AsyncSession, match: Match, *, actor_id: int | None = None
 ) -> Tournament | None:
-    """Повторное открытие протокола возвращает турнир в `ongoing` (ТЗ, 2.11)."""
+    """Повторное открытие протокола возвращает турнир в `ongoing` (ТЗ, 2.11).
+
+    У завершённой лиги и кубка снимается победитель: он будет пересчитан при повторном
+    закрытии (лига — по таблице, кубок — продвижением по сетке).
+    """
     tournament = await session.get(Tournament, match.tournament_id)
     if tournament is None or tournament.status == TournamentStatus.ONGOING:
         return tournament
     was_finished = tournament.status == TournamentStatus.FINISHED
     tournament.status = TournamentStatus.ONGOING
-    if was_finished and tournament.type == TournamentType.LEAGUE:
+    if was_finished and tournament.type in (TournamentType.LEAGUE, TournamentType.CUP):
         tournament.winner_team_id = None  # победитель будет пересчитан при повторном закрытии
     await session.flush()
     await log_action(

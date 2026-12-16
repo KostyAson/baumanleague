@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.models import MatchEvent, MatchLineup
-from app.models.enums import EventType, TournamentStatus, TournamentType
+from app.models.enums import EventType, MatchStatus, TechnicalResult, TournamentStatus, TournamentType
 from app.services import awards
 from tests.factories import (
     make_division,
@@ -179,6 +179,35 @@ async def test_cup_and_season_awards(session: AsyncSession) -> None:
 
     league_goals = _by_category(by_tournament[league.id])[awards.AwardCategory.GOALS]
     assert league_goals.player_id == league_scorer.id
+
+
+async def test_award_team_ignores_cancelled_and_technical_matches(session: AsyncSession) -> None:
+    """Команда награды считается только по сыгранным матчам (finished без технического)."""
+    home = await make_team(session)
+    away = await make_team(session)
+    _, league = await _finished_league(session, teams=[home, away])
+    scorer = await make_player(session)
+    player_team = await make_team(session)
+
+    played = await make_match(session, league, home, away, round=1, home_score=2, away_score=0)
+    await _lineup(session, played, home, [scorer])
+    await _goal(session, played, home, scorer)
+    await _goal(session, played, home, scorer)
+    # отменённый матч в чужой команде и технический матч в чужой команде не должны влиять
+    cancelled = await make_match(
+        session, league, home, player_team, round=2, status=MatchStatus.CANCELLED
+    )
+    await _lineup(session, cancelled, player_team, [scorer])
+    technical = await make_match(
+        session, league, home, player_team, round=3, home_score=5, away_score=0,
+        technical_result=TechnicalResult.HOME_WIN,
+    )  # fmt: skip
+    await _lineup(session, technical, player_team, [scorer])
+
+    result = _by_category(await awards.get_tournament_awards(session, league.id))
+    goals = result[awards.AwardCategory.GOALS]
+    assert goals.player_id == scorer.id
+    assert goals.team_id == home.id
 
 
 async def test_player_awards_filter(session: AsyncSession) -> None:

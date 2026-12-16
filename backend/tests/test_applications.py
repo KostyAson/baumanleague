@@ -166,6 +166,66 @@ async def test_new_player_duplicate_suggests_return_or_transfer(
     )
 
 
+async def test_one_pending_new_player_application_per_person(
+    session: AsyncSession, season: Season
+) -> None:
+    """Одна нерассмотренная заявка new_player на человека: две команды, одна дважды."""
+    team, other = await make_team(session), await make_team(session)
+    born = date(2003, 3, 3)
+
+    await submit(
+        session, team, ApplicationType.NEW_PLAYER,
+        last_name="Иванов", first_name="Иван", birth_date=born,
+    )  # fmt: skip
+    # та же команда повторно
+    with pytest.raises(AppError) as exc:
+        await submit(
+            session, team, ApplicationType.NEW_PLAYER,
+            last_name="Иванов", first_name="Иван", birth_date=born,
+        )  # fmt: skip
+    assert exc.value.code == "PLAYER_HAS_PENDING_APPLICATION"
+    # другая команда — тот же человек (регистр не важен)
+    with pytest.raises(AppError) as exc:
+        await submit(
+            session, other, ApplicationType.NEW_PLAYER,
+            last_name="иванов", first_name="ИВАН", birth_date=born,
+        )  # fmt: skip
+    assert exc.value.code == "PLAYER_HAS_PENDING_APPLICATION"
+    # другая дата рождения — другой человек
+    await submit(
+        session, other, ApplicationType.NEW_PLAYER,
+        last_name="Иванов", first_name="Иван", birth_date=date(2001, 1, 1),
+    )  # fmt: skip
+    # без даты рождения — тоже отдельный человек (сравнение с 1900-01-01)
+    await submit(
+        session, other, ApplicationType.NEW_PLAYER, last_name="Иванов", first_name="Иван"
+    )
+    with pytest.raises(AppError) as exc:
+        await submit(
+            session, team, ApplicationType.NEW_PLAYER, last_name="Иванов", first_name="Иван"
+        )
+    assert exc.value.code == "PLAYER_HAS_PENDING_APPLICATION"
+
+
+async def test_rejected_new_player_application_frees_the_name(
+    session: AsyncSession, season: Season
+) -> None:
+    """Отклонённая заявка new_player не мешает подать новую на того же человека."""
+    team, other = await make_team(session), await make_team(session)
+    born = date(2004, 4, 4)
+    first = await submit(
+        session, team, ApplicationType.NEW_PLAYER,
+        last_name="Петров", first_name="Пётр", birth_date=born,
+    )  # fmt: skip
+    first.status = ApplicationStatus.REJECTED
+    await session.flush()
+
+    await submit(
+        session, other, ApplicationType.NEW_PLAYER,
+        last_name="Петров", first_name="Пётр", birth_date=born,
+    )  # fmt: skip
+
+
 async def test_find_duplicates_for_admin(session: AsyncSession) -> None:
     born = date(2002, 2, 2)
     p1 = await make_player(session, last_name="Дубль", first_name="Иван", birth_date=born)

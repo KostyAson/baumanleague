@@ -76,6 +76,36 @@ async def test_one_unresolved_application_per_player(session: AsyncSession) -> N
     )
 
 
+async def test_one_pending_new_player_application_per_person(session: AsyncSession) -> None:
+    """Частичный уникальный индекс по (ФИО, дата рождения) для нерассмотренных new_player."""
+    season = await make_season(session)
+    team_a, team_b = await make_team(session), await make_team(session)
+
+    def application(team_id: int, last_name: str = "Новый", status: ApplicationStatus = ApplicationStatus.PENDING) -> SquadApplication:
+        return SquadApplication(
+            type=ApplicationType.NEW_PLAYER,
+            season_id=season.id,
+            team_id=team_id,
+            new_last_name=last_name,
+            new_first_name="Игрок",
+            new_birth_date=date(2003, 3, 3),
+            status=status,
+        )
+
+    session.add(application(team_a.id))
+    await session.flush()
+    # другая команда и другой регистр — тот же человек, тот же pending — конфликт
+    await expect_integrity_error(session, application(team_b.id, last_name="НОВЫЙ"))
+    # решённая заявка на того же человека допустима
+    session.add(application(team_a.id, status=ApplicationStatus.REJECTED))
+    await session.flush()
+    # другая дата рождения — другой человек
+    other = application(team_b.id)
+    other.new_birth_date = date(2001, 1, 1)
+    session.add(other)
+    await session.flush()
+
+
 async def test_application_type_field_checks(session: AsyncSession) -> None:
     season = await make_season(session)
     team = await make_team(session)

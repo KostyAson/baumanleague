@@ -11,6 +11,9 @@ from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import AwardType, Division, Match, PlayerAward, Tournament, Venue
 from app.services.audit import log_action
 
+# Отличает «аргумент не передан» от «передан None» при частичной правке (например, снятие адреса).
+_UNSET: object = object()
+
 
 # --- Дивизионы (ТЗ, 3.3) ----------------------------------------------------------------------
 
@@ -148,19 +151,21 @@ async def update_venue(
     venue_id: int,
     *,
     name: str | None = None,
-    address: str | None = None,
+    address: object = _UNSET,
     actor_id: int | None = None,
 ) -> Venue:
+    """Правка площадки: название и адрес (ТЗ, 3.7). `address = None` очищает адрес."""
     venue = await get_venue(session, venue_id)
     diff: dict = {}
     if name is not None:
         venue.name = name
         diff["name"] = name
-    if address is not None:
-        venue.address = address
-        diff["address"] = address
+    if address is not _UNSET:
+        venue.address = address.strip() if isinstance(address, str) and address.strip() else None
+        diff["address"] = venue.address
     await session.flush()
-    await log_action(session, actor_id, "venue.update", "venue", venue.id, diff)
+    if diff:
+        await log_action(session, actor_id, "venue.update", "venue", venue.id, diff)
     return venue
 
 

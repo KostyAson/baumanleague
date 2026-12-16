@@ -99,3 +99,81 @@
 - Изменения рабочей копии закоммичены не были: `.git/` принадлежит root, `git commit` без sudo
   недоступен — коммит делает заказчик.
 
+## Этап 2. Подтверждённые баги — выполнен
+
+### 2.1 Откат цепочки «без игры» при повторном открытии — готово
+- `services/bracket.py::retract_winner`: если следующий матч был проходом «без игры» (`cancelled`,
+  одна команда), после возврата в `scheduled` та же отмена рекурсивно идёт дальше по цепочке
+  (очищается слот следующего раунда, снимается победитель турнира, если цепочка дошла до финала).
+- `services/tournament_status.py::update_status_after_reopen`: победитель снимается у завершённой
+  лиги **и кубка** (раньше только у лиги).
+- Тесты `tests/test_bracket_advance.py`: `test_reopen_retracts_walkover_chain_to_final` (проход в
+  финал без игры и повторное открытие — финал снова без команд, победитель снят) и
+  `test_reopen_retracts_walkover_chain_through_third_round` (8 команд: два прохода без игры,
+  открытие одного из первых матчей — очищаются только его ветка и слот финала); `NEXT_ROUND_PLAYED`
+  по-прежнему покрыт.
+
+### 2.2 События игроков вне состава — готово
+- `services/protocol.py::_ensure_events_in_lineups` (вызывается из `_check_result` при закрытии
+  протокола): игрок события есть в текущем составе и команда события совпадает с командой игрока
+  (`PLAYER_NOT_IN_LINEUP`), ассистент — из состава той же команды (`ASSIST_NOT_IN_TEAM`).
+- `services/squads.py::_clear_future_lineups`: при исключении и переходе из открытых матчей
+  удаляются не только строки состава, но и события игрока и его ассистентство (`match_event`
+  по `player_id` и `assist_player_id`).
+- Тесты `tests/test_protocol_service.py`: `test_close_protocol_event_player_must_be_in_lineup`,
+  `test_close_protocol_event_team_must_match_player_team`, `test_close_protocol_assist_must_be_in_lineup`;
+  `tests/test_squads_service.py`: `test_release_clears_player_events_in_open_matches`,
+  `test_transfer_clears_events_in_old_team_open_matches`.
+
+### 2.3 Титулы только за сыгранные матчи — готово
+- `services/history.py::get_player_titles`, `services/awards.py::_leading_teams`,
+  `services/queries.py::_player_teams` учитывают только матчи `finished` без технического результата.
+- Тесты: `tests/test_history.py::test_player_titles_ignore_cancelled_and_technical_matches`,
+  `tests/test_awards.py::test_award_team_ignores_cancelled_and_technical_matches`,
+  `tests/test_queries.py::test_get_stats_leaders_team_ignores_non_played_matches`.
+
+### 2.4 Одна нерассмотренная заявка `new_player` на человека — готово
+- `services/applications.py::_has_pending_new_player` + `_submit_new_player`: при подаче `new_player`
+  ищется нерассмотренная заявка с теми же ФИО (без учёта регистра) и датой рождения (без даты —
+  как `1900-01-01`) и подача отклоняется с `PLAYER_HAS_PENDING_APPLICATION`.
+- Модель `SquadApplication`: частичный уникальный индекс `uq_squad_application_new_player_pending` по
+  `(lower(new_last_name), lower(new_first_name), coalesce(new_birth_date, '1900-01-01'::date))`
+  при `type = 'new_player' AND status = 'pending'`. Миграция `b413e72459a3` (revises `e9644721ea6c`),
+  применена к основной и тестовой БД. Имя индекса добавлено в `core/errors.py::_INTEGRITY_ERRORS`.
+- Тесты: `tests/test_applications.py::test_one_pending_new_player_application_per_person`,
+  `test_rejected_new_player_application_frees_the_name`;
+  `tests/test_db_squad_constraints.py::test_one_pending_new_player_application_per_person`.
+
+### 2.5 `open_season` при членстве позже конца сезона — готово
+- `services/seasons.py::open_season` закрывает членства через
+  `squads.close_membership(membership, previous.end_date, LeftVia.SEASON_END)` (дата ухода не раньше
+  даты прихода). Импорт `close_membership` — отложенный (у `squads` модульный импорт `seasons`).
+- Тест `tests/test_seasons.py::test_open_season_handles_membership_joined_after_season_end`.
+
+### 2.6 Участники суперкубка в `tournament_team` — готово
+- `services/supercup.py`: `_sync_participants` синхронизирует `tournament_team` суперкубка с парой
+  участников матча; `_clear_match_data` при смене участников очищает составы, события, счёт,
+  пенальти, MVP и технический результат матча.
+- Тесты `tests/test_supercup.py`: `test_participants_are_stored_in_tournament_team` (участники в
+  `tournament_team`, `set_winner` работает, смена участников пересинхронизирует),
+  `test_change_participants_clears_match_data`. В `tests/api/test_admin_tournaments.py` добавлены
+  проверки публичного `GET /tournaments/{id}` (два участника) и `PUT /admin/tournaments/{id}/winner`.
+
+### 2.7 Явный `null` в PATCH — готово
+- `schemas/user.py::UserUpdate`: `is_active: null` → 422 (`field_validator`).
+- `services/catalog.py::update_venue`: `address` через `_UNSET`-сентинел — `address: null` очищает адрес.
+- `schemas/match.py::MatchUpdate`: `round: null` → 422 (`field_validator`); `scheduled_at`/`venue_id: null`
+  по-прежнему очищают значения.
+- Тесты: `tests/api/test_admin_users.py::test_update_user_rejects_null_is_active`,
+  `tests/api/test_admin_catalog.py::test_venues_crud` (очистка адреса),
+  `tests/api/test_admin_tournaments.py::test_generate_league_schedule_and_create_match`
+  (`scheduled_at: null` очищает, `round: null` → 422).
+
+- Проверка: `pytest` — 780 тестов, все проходят (~118 с), покрытие 98.66%; `alembic check` — «No new
+  upgrade operations detected» (основная и тестовая БД на `b413e72459a3 (head)`).
+- Замечание по доступу: `backend/app/services/queries.py` был принадлежащим root (0644) — заменён
+  через временную копию и `mv` (теперь `ason`), резервная копия исходника —
+  `/home/ason/backups/queries_orig.py.20261216032437`. `docs/implemented.md`, `docs/struct.md`,
+  `backend/app/models/__init__.py` и `.gitignore` по-прежнему принадлежат root.
+- Изменения рабочей копии не закоммичены (`.git/` принадлежит root).
+

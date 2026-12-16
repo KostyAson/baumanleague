@@ -845,3 +845,58 @@ async def test_close_protocol_requires_known_teams(session: AsyncSession) -> Non
         await close_protocol(session, match.id)
     assert exc.value.code == "MATCH_TEAMS_UNKNOWN"
 
+
+async def test_close_protocol_event_player_must_be_in_lineup(session: AsyncSession) -> None:
+    """Игрок, которого убрали из состава после внесения события, мешает закрыть протокол."""
+    match, home, away, tournament, home_players, away_players = await set_up_playable(session)
+    await set_events(
+        session,
+        match.id,
+        [EventInput(EventType.GOAL, home_players[1].id)],
+    )
+    # игрока убрали из состава: событие осталось, а игрока в составе больше нет
+    await set_lineup(session, match.id, home.id, [(home_players[0].id, 1, True)])
+    await set_result(session, match.id, home_score=1, away_score=0)
+
+    with pytest.raises(AppError) as exc:
+        await close_protocol(session, match.id)
+    assert exc.value.code == "PLAYER_NOT_IN_LINEUP"
+
+
+async def test_close_protocol_event_team_must_match_player_team(session: AsyncSession) -> None:
+    """Команда события должна совпадать с командой игрока по составу."""
+    match, home, away, tournament, home_players, away_players = await set_up_playable(session)
+    # событие с командой гостей, но игроком хозяев: по счёту гол засчитан гостям (1:0),
+    # и проверка команды события срабатывает раньше проверки счёта
+    session.add(
+        MatchEvent(
+            match_id=match.id,
+            team_id=away.id,
+            type=EventType.GOAL,
+            player_id=home_players[1].id,
+        )
+    )
+    await session.flush()
+    await set_result(session, match.id, home_score=0, away_score=1)
+
+    with pytest.raises(AppError) as exc:
+        await close_protocol(session, match.id)
+    assert exc.value.code == "PLAYER_NOT_IN_LINEUP"
+
+
+async def test_close_protocol_assist_must_be_in_lineup(session: AsyncSession) -> None:
+    """Ассистент, которого убрали из состава, мешает закрыть протокол."""
+    match, home, away, tournament, home_players, away_players = await set_up_playable(session)
+    await set_events(
+        session,
+        match.id,
+        [EventInput(EventType.GOAL, home_players[1].id, assist_player_id=home_players[0].id)],
+    )
+    # ассистента убрали из состава: событие осталось с ассистентом вне состава
+    await set_lineup(session, match.id, home.id, [(home_players[1].id, 1, True)])
+    await set_result(session, match.id, home_score=1, away_score=0)
+
+    with pytest.raises(AppError) as exc:
+        await close_protocol(session, match.id)
+    assert exc.value.code == "ASSIST_NOT_IN_TEAM"
+

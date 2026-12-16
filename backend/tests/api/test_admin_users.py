@@ -167,6 +167,23 @@ async def test_update_user_full_name_and_block(api: Api) -> None:
     assert login.json()["detail"]["code"] == "ACCOUNT_BLOCKED"
 
 
+async def test_update_user_rejects_null_is_active(api: Api) -> None:
+    """`is_active: null` — ошибка валидации 422, а не 409 от ограничения БД."""
+    header = await _admin(api)
+    user = await make_user(api.session, login="ref-null", role=UserRole.REFEREE)
+
+    response = await api.client.patch(
+        f"/api/v1/admin/users/{user.id}",
+        headers={"Authorization": header},
+        json={"is_active": None},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "VALIDATION_ERROR"
+    await api.session.refresh(user)
+    assert user.is_active is True
+
+
 async def test_update_captain_account_not_found(api: Api) -> None:
     header = await _admin(api)
     team = await make_team(api.session)

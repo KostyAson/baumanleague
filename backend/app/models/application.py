@@ -46,6 +46,15 @@ class SquadApplication(TimestampMixin, Base):
             unique=True,
             postgresql_where=text("status IN ('awaiting_consent', 'consent_declined', 'pending')"),
         ),
+        # Одна нерассмотренная заявка new_player на человека (ФИО и дата рождения, без учёта регистра)
+        Index(
+            "uq_squad_application_new_player_pending",
+            text("lower(new_last_name)"),
+            text("lower(new_first_name)"),
+            text("coalesce(new_birth_date, '1900-01-01'::date)"),
+            unique=True,
+            postgresql_where=text("type = 'new_player' AND status = 'pending'"),
+        ),
         CheckConstraint(
             "type <> 'transfer' OR (player_id IS NOT NULL AND from_team_id IS NOT NULL)",
             name="transfer_fields",

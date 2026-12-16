@@ -231,3 +231,57 @@ async def test_reopen_blocked_when_next_round_played(session: AsyncSession) -> N
     with pytest.raises(ConflictError) as exc:
         await reopen_protocol(session, first.id)
     assert exc.value.code == "NEXT_ROUND_PLAYED"
+
+
+async def test_reopen_retracts_walkover_chain_to_final(session: AsyncSession) -> None:
+    """Проход в финал без игры и повторное открытие: финал снова без команд, победитель снят."""
+    season, cup, teams = await setup_cup(session, 4)
+    await generate_bracket(session, cup.id)
+    first, second = await round_matches(session, cup.id, 1)
+    await finish(session, first, TechnicalResult.BOTH_LOSE)
+    await finish(session, second, TechnicalResult.HOME_WIN)
+
+    final = (await round_matches(session, cup.id, 2))[0]
+    tournament = await session.get(Tournament, cup.id)
+    assert final.status == MatchStatus.CANCELLED
+    assert final.away_team_id == second.home_team_id
+    assert tournament.winner_team_id == second.home_team_id
+    assert tournament.status == TournamentStatus.FINISHED
+
+    await reopen_protocol(session, second.id)
+
+    assert final.status == MatchStatus.SCHEDULED
+    assert final.home_team_id is None and final.away_team_id is None
+    assert tournament.winner_team_id is None
+    assert tournament.status == TournamentStatus.ONGOING
+
+
+async def test_reopen_retracts_walkover_chain_through_third_round(session: AsyncSession) -> None:
+    """Восемь команд: проход во второй раунд без игры, проход в финал без игры, открытие."""
+    season, cup, teams = await setup_cup(session, 8)
+    await generate_bracket(session, cup.id)
+    first_round = await round_matches(session, cup.id, 1)
+    await finish(session, first_round[0], TechnicalResult.BOTH_LOSE)
+    await finish(session, first_round[1], TechnicalResult.HOME_WIN)
+    await finish(session, first_round[2], TechnicalResult.BOTH_LOSE)
+    await finish(session, first_round[3], TechnicalResult.HOME_WIN)
+
+    second_round = await round_matches(session, cup.id, 2)
+    assert all(m.status == MatchStatus.CANCELLED for m in second_round)
+    final = (await round_matches(session, cup.id, 3))[0]
+    assert final.status == MatchStatus.SCHEDULED
+    assert {final.home_team_id, final.away_team_id} == {
+        first_round[1].home_team_id,
+        first_round[3].home_team_id,
+    }
+
+    await reopen_protocol(session, first_round[1].id)
+
+    second_round = await round_matches(session, cup.id, 2)
+    first_semi = second_round[0]
+    assert first_semi.status == MatchStatus.SCHEDULED
+    assert first_semi.home_team_id is None and first_semi.away_team_id is None
+    assert final.home_team_id is None
+    # вторая половина сетки не тронута
+    assert second_round[1].status == MatchStatus.CANCELLED
+    assert final.away_team_id == first_round[3].home_team_id

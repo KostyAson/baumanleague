@@ -124,6 +124,18 @@ async def test_venues_crud(api: Api) -> None:
     assert updated.status_code == 200
     assert updated.json()["address"] == "Новый адрес"
 
+    # явный null очищает адрес
+    cleared = await api.client.patch(
+        f"/api/v1/admin/venues/{venue_id}",
+        headers={"Authorization": header},
+        json={"address": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["address"] is None
+    venue = await api.session.get(Venue, venue_id)
+    await api.session.refresh(venue)
+    assert venue.address is None
+
     deleted = await api.client.delete(
         f"/api/v1/admin/venues/{venue_id}", headers={"Authorization": header}
     )

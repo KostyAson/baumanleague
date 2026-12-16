@@ -131,6 +131,11 @@ async def _submit_new_player(
             "PLAYER_ALREADY_IN_TEAM",
             "Такой игрок уже есть в базе и состоит в команде: подайте заявку на переход",
         )
+    if await _has_pending_new_player(session, last_name, first_name, birth_date):
+        raise ConflictError(
+            "PLAYER_HAS_PENDING_APPLICATION",
+            "По такому игроку уже есть нерассмотренная заявка на добавление",
+        )
     if is_legionnaire:
         await ensure_can_apply_for_legionnaire(session, team_id)
     return {
@@ -141,6 +146,25 @@ async def _submit_new_player(
         "new_photo_url": photo_url,
         "new_is_legionnaire": is_legionnaire,
     }
+
+
+async def _has_pending_new_player(
+    session: AsyncSession, last_name: str, first_name: str, birth_date: date | None
+) -> bool:
+    """Есть ли нерассмотренная заявка `new_player` на того же человека (ФИО и дата рождения).
+
+    Сравнение без учёта регистра; заявки без даты рождения сравниваются как `1900-01-01` —
+    так же, как строится частичный уникальный индекс `uq_squad_application_new_player_pending`.
+    """
+    normalized_birth = func.coalesce(SquadApplication.new_birth_date, date(1900, 1, 1))
+    query = select(SquadApplication.id).where(
+        SquadApplication.type == ApplicationType.NEW_PLAYER,
+        SquadApplication.status == ApplicationStatus.PENDING,
+        func.lower(SquadApplication.new_last_name) == last_name.strip().lower(),
+        func.lower(SquadApplication.new_first_name) == first_name.strip().lower(),
+        normalized_birth == (birth_date if birth_date is not None else date(1900, 1, 1)),
+    )
+    return await session.scalar(query.limit(1)) is not None
 
 
 async def _submit_for_existing_player(

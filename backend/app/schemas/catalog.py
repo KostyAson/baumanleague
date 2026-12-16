@@ -45,7 +45,7 @@ class VenueCreate(BaseModel):
 
 
 class VenueUpdate(BaseModel):
-    """Правка площадки: название и адрес."""
+    """Правка площадки: название и адрес. `address: null` очищает адрес (ТЗ, 3.7)."""
 
     name: str | None = None
     address: str | None = None

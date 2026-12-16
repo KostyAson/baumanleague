@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, NotFoundError
 from app.models import (
     Match,
+    MatchEvent,
     MatchLineup,
     Season,
     SquadApplication,
@@ -94,7 +95,11 @@ def close_membership(membership: SquadMembership, left_on: date, left_via: LeftV
 
 
 async def _clear_future_lineups(session: AsyncSession, player_id: int, team_id: int) -> int:
-    """Убирает игрока из незакрытых составов команды на будущие матчи (ТЗ, 6.4)."""
+    """Убирает игрока из незакрытых составов команды на будущие матчи (ТЗ, 6.4).
+
+    Заодно из этих матчей удаляются события игрока и его ассистентство: событие игрока
+    вне состава закрыть протоколом нельзя, а ассистент должен быть из состава своей команды.
+    """
     open_matches = select(Match.id).where(
         Match.protocol_status == ProtocolStatus.OPEN,
         Match.status.in_((MatchStatus.SCHEDULED, MatchStatus.POSTPONED)),
@@ -105,6 +110,13 @@ async def _clear_future_lineups(session: AsyncSession, player_id: int, team_id: 
             MatchLineup.player_id == player_id,
             MatchLineup.team_id == team_id,
             MatchLineup.match_id.in_(open_matches),
+        )
+    )
+    await session.execute(
+        delete(MatchEvent).where(
+            MatchEvent.match_id.in_(open_matches),
+            (MatchEvent.player_id == player_id)
+            | (MatchEvent.assist_player_id == player_id),
         )
     )
     return result.rowcount or 0

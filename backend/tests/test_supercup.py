@@ -7,9 +7,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Tournament
-from app.models.enums import MatchStatus, TechnicalResult, TournamentStatus, TournamentType
-from app.services.protocol import close_protocol, reopen_protocol, set_technical_result
+from app.models import MatchEvent, MatchLineup, Tournament, TournamentTeam
+from app.models.enums import (
+    EventType,
+    MatchStatus,
+    TechnicalResult,
+    TournamentStatus,
+    TournamentType,
+)
+from app.services import tournament_status
+from app.services.protocol import (
+    close_protocol,
+    reopen_protocol,
+    set_result,
+    set_technical_result,
+)
 from app.services.supercup import (
     determine_supercup_participants,
     set_supercup_participants,
@@ -17,6 +29,7 @@ from app.services.supercup import (
 from tests.factories import (
     make_division,
     make_match,
+    make_player,
     make_season,
     make_team,
     make_tournament,
@@ -123,6 +136,55 @@ async def test_record_supercup_winner_on_close(session: AsyncSession) -> None:
     tournament = await get_supercup(session, season)
     assert tournament.winner_team_id == teams[0].id
     assert tournament.status == TournamentStatus.FINISHED
+
+
+async def test_participants_are_stored_in_tournament_team(session: AsyncSession) -> None:
+    """Участники суперкубка попадают в `tournament_team`: ручное назначение победителя работает."""
+    season, division, teams = await setup_season(session, teams=3)
+    match = await set_supercup_participants(session, season.id, teams[0].id, teams[1].id)
+    tournament = await get_supercup(session, season)
+
+    rows = list(
+        await session.scalars(
+            select(TournamentTeam.team_id).where(TournamentTeam.tournament_id == tournament.id)
+        )
+    )
+    assert set(rows) == {teams[0].id, teams[1].id}
+
+    # ручное назначение победителя суперкубка работает
+    winner = await tournament_status.set_winner(session, tournament.id, teams[1].id)
+    assert winner.winner_team_id == teams[1].id
+
+    # смена участников синхронизирует `tournament_team`
+    await set_supercup_participants(session, season.id, teams[2].id, teams[1].id)
+    rows = list(
+        await session.scalars(
+            select(TournamentTeam.team_id).where(TournamentTeam.tournament_id == tournament.id)
+        )
+    )
+    assert set(rows) == {teams[2].id, teams[1].id}
+
+
+async def test_change_participants_clears_match_data(session: AsyncSession) -> None:
+    """Смена участников очищает составы, события, счёт и MVP матча суперкубка."""
+    season, division, teams = await setup_season(session, teams=3)
+    match = await set_supercup_participants(session, season.id, teams[0].id, teams[1].id)
+    player = await make_player(session)
+    session.add(
+        MatchLineup(match_id=match.id, player_id=player.id, team_id=teams[0].id, is_goalkeeper=True)
+    )
+    session.add(
+        MatchEvent(match_id=match.id, team_id=teams[0].id, type=EventType.GOAL, player_id=player.id)
+    )
+    await set_result(session, match.id, home_score=1, away_score=0, mvp_player_id=player.id)
+    await session.flush()
+
+    updated = await set_supercup_participants(session, season.id, teams[2].id, teams[1].id)
+
+    assert (updated.home_score, updated.away_score) == (None, None)
+    assert updated.mvp_player_id is None
+    assert list(await session.scalars(select(MatchLineup).where(MatchLineup.match_id == match.id))) == []
+    assert list(await session.scalars(select(MatchEvent).where(MatchEvent.match_id == match.id))) == []
 
 
 async def test_set_participants_updates_single_match(session: AsyncSession) -> None:

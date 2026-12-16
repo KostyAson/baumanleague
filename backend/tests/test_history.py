@@ -8,7 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.models import AuditLog, MatchLineup, SquadMembership
-from app.models.enums import JoinedVia, LeftVia, TournamentStatus, TournamentType
+from app.models.enums import (
+    JoinedVia,
+    LeftVia,
+    MatchStatus,
+    TechnicalResult,
+    TournamentStatus,
+    TournamentType,
+)
 from app.services import history
 from tests.factories import (
     make_award_type,
@@ -151,6 +158,41 @@ async def test_player_titles_only_for_winner_team_he_played(session: AsyncSessio
     assert (titles[0].team_id, titles[0].team_name) == (winner.id, winner.name)
     assert titles[0].place == 1
     assert titles[0].season_name == season.name
+
+
+async def test_player_titles_ignore_cancelled_and_technical_matches(session: AsyncSession) -> None:
+    """Состав внесён, но матч отменён или с техническим результатом — титула нет (ТЗ, 7)."""
+    winner = await make_team(session)
+    other = await make_team(session)
+    player = await make_player(session)
+    season, tournament = await _league_with_winner(session, winner=winner, other=other)
+    cancelled = await make_match(
+        session, tournament, winner, other, status=MatchStatus.CANCELLED
+    )
+    technical = await make_match(
+        session, tournament, winner, other, round=2,
+        home_score=5, away_score=0, technical_result=TechnicalResult.HOME_WIN,
+    )  # fmt: skip
+    for match in (cancelled, technical):
+        session.add(
+            MatchLineup(
+                match_id=match.id, player_id=player.id, team_id=winner.id, is_goalkeeper=False
+            )
+        )
+    await session.flush()
+
+    assert await history.get_player_titles(session, player.id) == []
+
+    # сыгранный обычный матч в том же турнире — титул появляется
+    played = await make_match(session, tournament, winner, other, round=3, home_score=1, away_score=0)
+    session.add(
+        MatchLineup(
+            match_id=played.id, player_id=player.id, team_id=winner.id, is_goalkeeper=False
+        )
+    )
+    await session.flush()
+    titles = await history.get_player_titles(session, player.id)
+    assert [(t.tournament_id, t.place) for t in titles] == [(tournament.id, 1)]
 
 
 async def test_player_has_no_title_without_appearing(session: AsyncSession) -> None:

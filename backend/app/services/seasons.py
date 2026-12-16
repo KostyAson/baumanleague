@@ -87,6 +87,9 @@ async def open_season(
 
     carried = 0
     if previous is not None:
+        # Отложенный импорт: squads импортирует seasons на уровне модуля (цикла не будет).
+        from app.services.squads import close_membership
+
         active = (
             await session.scalars(
                 select(SquadMembership).where(
@@ -95,8 +98,9 @@ async def open_season(
             )
         ).all()
         for membership in active:
-            membership.left_on = previous.end_date
-            membership.left_via = LeftVia.SEASON_END
+            # Членство могло начаться позже конца сезона (например, заявка проведена задним
+            # числом): дата ухода не раньше даты прихода — иначе получился бы пустой период.
+            close_membership(membership, previous.end_date, LeftVia.SEASON_END)
         await session.flush()
         for membership in active:
             session.add(

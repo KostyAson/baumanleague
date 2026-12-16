@@ -492,7 +492,9 @@ async def retract_winner(
     """Отмена продвижения при повторном открытии протокола (ТЗ, 2.7, 2.9).
 
     Если следующий матч уже закрыт — `NEXT_ROUND_PLAYED`. Иначе слот следующего раунда
-    очищается (матч-проход возвращается в статус `scheduled`). Для финала снимается победитель.
+    очищается, а если следующий матч был проходом «без игры» (`cancelled`, одна команда),
+    его возврат в `scheduled` запускает ту же отмену дальше по цепочке: очищается слот
+    следующего раунда и снимается победитель турнира, если цепочка дошла до финала.
     """
     if match.bracket_slot is None:
         return
@@ -509,12 +511,19 @@ async def retract_winner(
         return
     if next_match.protocol_status == ProtocolStatus.CLOSED:
         raise ConflictError("NEXT_ROUND_PLAYED", "Следующий матч сетки уже сыгран")
+
+    was_walkover = next_match.status == MatchStatus.CANCELLED
     if match.bracket_slot % 2:
         next_match.home_team_id = None
     else:
         next_match.away_team_id = None
-    if next_match.status == MatchStatus.CANCELLED:
+    if was_walkover:
         next_match.status = MatchStatus.SCHEDULED
     await session.flush()
     await log_action(session, actor_id, "bracket.retract", "match", next_match.id, {})
+
+    if was_walkover:
+        # Проход «без игры» стал обычным матчем `scheduled`: команда была продвинута дальше,
+        # поэтому откатываем и это продвижение — вплоть до снятия победителя турнира.
+        await retract_winner(session, next_match, actor_id=actor_id)
 
