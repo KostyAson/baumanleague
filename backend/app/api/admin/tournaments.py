@@ -7,15 +7,13 @@
 
 from fastapi import APIRouter, Query, Response, status
 
+from app.api import mappers
 from app.api.deps import AdminUser, PaginationDep, SessionDep
 from app.core.errors import AppError
 from app.models.enums import TournamentType
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.match import MatchAdminOut, ScheduleGenerateRequest
-from app.schemas.season import TeamRef
 from app.schemas.tournament import (
-    BracketMatchOut,
-    BracketRoundOut,
     SupercupParticipantsUpdate,
     TournamentAdminDetail,
     TournamentAdminOut,
@@ -37,35 +35,6 @@ _ERRORS = {
     409: {"model": ErrorResponse, "description": "Конфликт (уникальность, занятость, сетка)"},
     422: {"model": ErrorResponse, "description": "Ошибка валидации"},
 }
-
-
-async def _bracket_response(
-    session: SessionDep, tournament_id: int
-) -> TournamentBracket:
-    """Сетка кубка по раундам и слотам (тот же формат, что в публичном API)."""
-    matches = await queries.get_bracket_matches(session, tournament_id)
-    rows = await queries.collect_match_rows(session, matches)
-    rounds: dict[int, list[BracketMatchOut]] = {}
-    for row in rows:
-        match = row.match
-        if match.bracket_slot is None:
-            continue
-        rounds.setdefault(match.round, []).append(
-            BracketMatchOut(
-                id=match.id,
-                slot=match.bracket_slot,
-                home_team=TeamRef.model_validate(row.home_team) if row.home_team else None,
-                away_team=TeamRef.model_validate(row.away_team) if row.away_team else None,
-                home_score=match.home_score,
-                away_score=match.away_score,
-                home_penalties=match.home_penalties,
-                away_penalties=match.away_penalties,
-                status=match.status,
-            )
-        )
-    return TournamentBracket(
-        rounds=[BracketRoundOut(round=number, matches=rounds[number]) for number in sorted(rounds)]
-    )
 
 
 @router.get("/tournaments", response_model=Page[TournamentAdminOut], summary="Список турниров")
@@ -295,7 +264,7 @@ async def generate_bracket(
 ) -> TournamentBracket:
     """Формирование сетки кубка в БД: посев, проходы без игры и матчи (ТЗ, 3.4)."""
     await bracket.generate_bracket(session, tournament_id, actor_id=admin.id)
-    result = await _bracket_response(session, tournament_id)
+    result = await mappers.tournament_bracket(session, tournament_id)
     await session.commit()
     return result
 

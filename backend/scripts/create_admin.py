@@ -12,13 +12,12 @@ import sys
 
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.core.security import generate_password, hash_password
 from app.models import User
 from app.models.enums import UserRole
 from app.services.audit import log_action
-
-MIN_PASSWORD_LENGTH = 8
 
 
 async def create_admin(login: str, password: str, full_name: str | None) -> User:
@@ -57,8 +56,8 @@ async def main() -> None:
     args = parser.parse_args()
 
     password, generated = _read_password()
-    if len(password) < MIN_PASSWORD_LENGTH:
-        raise SystemExit(f"Пароль короче {MIN_PASSWORD_LENGTH} символов")
+    if len(password) < settings.min_password_length:
+        raise SystemExit(f"Пароль короче {settings.min_password_length} символов")
 
     try:
         await create_admin(args.login, password, args.name)

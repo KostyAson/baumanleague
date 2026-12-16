@@ -153,7 +153,7 @@ async def test_new_player_duplicate_suggests_return_or_transfer(
             first_name=free.first_name,
             birth_date=born,
         )
-    assert exc.value.code == "PLAYER_NOT_FREE_AGENT"
+    assert exc.value.code == "PLAYER_DUPLICATE_FREE_AGENT"
 
     # другая дата рождения — это другой человек
     await submit(

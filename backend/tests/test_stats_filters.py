@@ -5,9 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.models.enums import EventType, MatchStatus, TechnicalResult, TournamentType
-from app.services.stats import PlayerStats, get_leaders, get_player_stats, rank_players
+from app.services.stats import PlayerStats, get_leaders, rank_players
 from tests.factories import make_season, make_tournament
-from tests.test_stats import World, world  # noqa: F401  (фикстура world)
+from tests.test_stats import World, player_stats, player_total, world  # noqa: F401  (фикстура world)
 
 
 async def test_technical_results_are_excluded(session: AsyncSession, world: World) -> None:
@@ -15,22 +15,22 @@ async def test_technical_results_are_excluded(session: AsyncSession, world: Worl
     await w.play(
         (5, 0), [(EventType.GOAL, w.h1, None)], technical_result=TechnicalResult.HOME_WIN
     )
-    stats = (await get_player_stats(session, w.h1.id)).total
+    stats = await player_total(session, w.h1.id)
     assert (stats.games, stats.goals) == (0, 0)
-    assert (await get_player_stats(session, w.agk.id)).total.conceded == 0
+    assert (await player_total(session, w.agk.id)).conceded == 0
 
 
 async def test_unfinished_matches_are_excluded(session: AsyncSession, world: World) -> None:
     w = world
     for status in (MatchStatus.POSTPONED, MatchStatus.CANCELLED, MatchStatus.SCHEDULED):
         await w.play((1, 0), [(EventType.GOAL, w.h1, None)], status=status)
-    assert (await get_player_stats(session, w.h1.id)).total.games == 0
+    assert (await player_total(session, w.h1.id)).games == 0
 
 
 async def test_player_without_matches_has_zero_stats(session: AsyncSession, world: World) -> None:
-    stats = await get_player_stats(session, world.h1.id)
-    assert stats.total == PlayerStats(world.h1.id)
-    assert stats.total.goals_per_game == 0.0 and stats.by_tournament == {}
+    total, by_tournament = await player_stats(session, world.h1.id)
+    assert total == PlayerStats(world.h1.id)
+    assert total.goals_per_game == 0.0 and by_tournament == {}
 
 
 async def test_breakdown_by_tournament_and_filters(session: AsyncSession, world: World) -> None:
@@ -41,16 +41,16 @@ async def test_breakdown_by_tournament_and_filters(session: AsyncSession, world:
     w.league = cup
     await w.play((2, 0), [(EventType.GOAL, w.h1, None), (EventType.GOAL, w.h1, None)])
 
-    stats = await get_player_stats(session, w.h1.id)
-    assert stats.total.goals == 3
-    assert {tid: s.goals for tid, s in stats.by_tournament.items()} == {league_id: 1, cup.id: 2}
+    total, by_tournament = await player_stats(session, w.h1.id)
+    assert total.goals == 3
+    assert {tid: s.goals for tid, s in by_tournament.items()} == {league_id: 1, cup.id: 2}
 
-    only_cup = await get_player_stats(session, w.h1.id, tournament_id=cup.id)
-    assert only_cup.total.goals == 2 and set(only_cup.by_tournament) == {cup.id}
+    only_cup_total, only_cup_by = await player_stats(session, w.h1.id, tournament_id=cup.id)
+    assert only_cup_total.goals == 2 and set(only_cup_by) == {cup.id}
 
     other_season = await make_season(session)
-    assert (await get_player_stats(session, w.h1.id, season_id=other_season.id)).total.games == 0
-    assert (await get_player_stats(session, w.h1.id, season_id=w.season.id)).total.goals == 3
+    assert (await player_total(session, w.h1.id, season_id=other_season.id)).games == 0
+    assert (await player_total(session, w.h1.id, season_id=w.season.id)).goals == 3
 
 
 async def test_leaders_ranking_with_shared_places(session: AsyncSession, world: World) -> None:

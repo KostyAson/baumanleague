@@ -9,6 +9,7 @@ from fastapi import APIRouter, File, Query, UploadFile, status
 from fastapi.responses import FileResponse
 
 from app.api.deps import CaptainTeam, CurrentUser, PaginationDep, SessionDep
+from app.api.mappers import application_list_item
 from app.core.errors import NotFoundError, PermissionDeniedError
 from app.models.enums import ApplicationStatus, ApplicationType
 from app.schemas.application import (
@@ -20,7 +21,7 @@ from app.schemas.application import (
 )
 from app.schemas.common import ErrorResponse, MediaFileOut, Page
 from app.schemas.player import PlayerSearchItem
-from app.schemas.season import PlayerRef, SeasonListItem, TeamRef
+from app.schemas.season import PlayerRef, TeamRef
 from app.services import application_decisions, applications, files, legionnaires, queries
 
 router = APIRouter(prefix="/captain", tags=["captain: applications"])
@@ -32,34 +33,6 @@ _ERRORS = {
     409: {"model": ErrorResponse, "description": "Конфликт: окно закрыто, статус игрока, лимит легионеров"},
     422: {"model": ErrorResponse, "description": "Ошибка валидации или файла"},
 }
-
-
-def _to_list_item(row: applications.ApplicationRow) -> ApplicationListItem:
-    """Представление заявки для списков панели капитана (задача 4.10)."""
-    application = row.application
-    return ApplicationListItem(
-        id=application.id,
-        type=application.type,
-        status=application.status,
-        season=SeasonListItem.model_validate(row.season),
-        team=TeamRef.model_validate(row.team),
-        from_team=TeamRef.model_validate(row.from_team) if row.from_team else None,
-        player=PlayerRef.model_validate(row.player) if row.player else None,
-        new_last_name=application.new_last_name,
-        new_first_name=application.new_first_name,
-        new_middle_name=application.new_middle_name,
-        new_birth_date=application.new_birth_date,
-        new_photo_url=application.new_photo_url,
-        new_is_legionnaire=application.new_is_legionnaire,
-        created_by=application.created_by,
-        created_at=application.created_at,
-        consent_by=application.consent_by,
-        consent_at=application.consent_at,
-        consent_comment=application.consent_comment,
-        reviewed_by=application.reviewed_by,
-        reviewed_at=application.reviewed_at,
-        reject_reason=application.reject_reason,
-    )
 
 
 async def _own_application(session: SessionDep, team, application_id: int):
@@ -92,7 +65,7 @@ async def list_my_applications(
         offset=pagination.offset,
     )
     return Page[ApplicationListItem](
-        items=[_to_list_item(row) for row in rows],
+        items=[application_list_item(row) for row in rows],
         total=total,
         limit=pagination.limit,
         offset=pagination.offset,
@@ -126,7 +99,7 @@ async def submit_application(
         is_legionnaire=payload.is_legionnaire,
     )
     row = await applications.get_application_row(session, application.id)
-    result = _to_list_item(row)
+    result = application_list_item(row)
     await session.commit()
     return result
 
@@ -146,7 +119,7 @@ async def cancel_application(
     )
     photo_path = await files.remove_application_photo(session, application, actor_id=user.id)
     row = await applications.get_application_row(session, application.id)
-    result = _to_list_item(row)
+    result = application_list_item(row)
     await session.commit()
     files.delete_media(photo_path)
     return result
@@ -298,7 +271,7 @@ async def list_transfer_requests(
         offset=pagination.offset,
     )
     return Page[ApplicationListItem](
-        items=[_to_list_item(row) for row in rows],
+        items=[application_list_item(row) for row in rows],
         total=total,
         limit=pagination.limit,
         offset=pagination.offset,
@@ -319,7 +292,7 @@ async def consent_transfer(
         session, application_id, team_id=team.id, actor_id=user.id
     )
     row = await applications.get_application_row(session, application.id)
-    result = _to_list_item(row)
+    result = application_list_item(row)
     await session.commit()
     return result
 
@@ -346,6 +319,6 @@ async def decline_transfer(
         comment=payload.comment,
     )
     row = await applications.get_application_row(session, application.id)
-    result = _to_list_item(row)
+    result = application_list_item(row)
     await session.commit()
     return result

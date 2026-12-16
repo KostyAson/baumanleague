@@ -16,6 +16,10 @@ from app.core.security import create_token, hash_password, verify_password
 from app.models import User
 from app.services.audit import log_action
 
+# Фиктивный bcrypt-хеш для несуществующего логина. Пароль сверяется всегда, поэтому время ответа
+# не выдаёт, есть такой пользователь или нет: иначе по таймингу можно перебирать логины (ТЗ, 11).
+_DUMMY_PASSWORD_HASH = hash_password("invalid-credentials-placeholder")
+
 
 @dataclass(frozen=True)
 class TokenPair:
@@ -42,9 +46,15 @@ def issue_tokens(user: User) -> TokenPair:
 
 
 async def authenticate(session: AsyncSession, login: str, password: str) -> User:
-    """Проверяет логин и пароль. Заблокированный аккаунт не входит (ТЗ, 4.1)."""
+    """Проверяет логин и пароль. Заблокированный аккаунт не входит (ТЗ, 4.1).
+
+    Для несуществующего логина пароль всё равно сверяется с фиктивным хешем, чтобы ответ
+    не отличался по времени от неверного пароля (защита от перебора логинов).
+    """
     user = await get_user_by_login(session, login)
-    if user is None or not verify_password(password, user.password_hash):
+    password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+    password_ok = verify_password(password, password_hash)
+    if user is None or not password_ok:
         raise AppError("INVALID_CREDENTIALS", "Неверный логин или пароль", status_code=401)
     if not user.is_active:
         raise AppError("ACCOUNT_BLOCKED", "Аккаунт заблокирован", status_code=403)

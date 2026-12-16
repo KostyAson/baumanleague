@@ -3,7 +3,7 @@
 Создаёт 20 сезонов (2017 весна … 2026 осень) и около 3000 матчей: прошлые сезоны доиграны
 полностью (три лиги, кубок и суперкубок), текущий сезон (2026 осень) идёт — часть туров сыграна,
 остальные стоят в расписании на будущее. Данные создаются через сервисы (`app/services/`), как в
-`scripts/seed.py`; аккаунт судьи — прямой вставкой, потому что сервиса пользователей пока нет.
+`scripts/seed.py`, включая аккаунт судьи (`users.create_user`).
 
 Запуск:
     python -m scripts.perf_seed --reset --yes
@@ -18,8 +18,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import select
 
 from app.core.db import SessionLocal, engine
-from app.core.security import generate_password, hash_password
-from app.models import Match, Tournament, User
+from app.models import Match, Tournament
 from app.models.enums import MatchStatus, SeasonHalf, UserRole
 from app.services import (
     bracket,
@@ -30,8 +29,8 @@ from app.services import (
     supercup,
     teams,
     tournaments,
+    users,
 )
-from app.services.audit import log_action
 from app.services.history import create_player_award
 from scripts.seed import (
     CURRENT_CUP_MATCHES,
@@ -109,19 +108,14 @@ async def _play_current_season(session, leagues, cup, rosters, rng, season, now)
 
 
 async def _create_referee(session, season) -> str:
-    """Судья (сервиса пользователей пока нет) и назначение на несколько ближайших матчей сезона."""
-    referee_password = generate_password()
-    referee = User(
+    """Судья (`users.create_user`) и назначение на несколько ближайших матчей сезона."""
+    account = await users.create_user(
+        session,
         login="ref-ivanov",
-        password_hash=hash_password(referee_password),
-        full_name="Иванов Иван Иванович",
         role=UserRole.REFEREE,
+        full_name="Иванов Иван Иванович",
     )
-    session.add(referee)
-    await session.flush()
-    await log_action(
-        session, None, "user.create", "user", referee.id, {"login": referee.login, "role": "referee"}
-    )
+    referee = account.user
     upcoming = list(
         await session.scalars(
             select(Match)
@@ -138,7 +132,7 @@ async def _create_referee(session, season) -> str:
     )
     for match in upcoming:
         await protocol.assign_referee(session, match.id, referee.id, actor_id=None)
-    return referee_password
+    return account.password
 
 
 async def _create_manual_awards(session, season, rosters, rng) -> None:

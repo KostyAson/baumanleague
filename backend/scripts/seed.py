@@ -4,10 +4,9 @@
 игроков, площадки, судья; прошлый сезон (полностью сыгран: лиги, кубок и суперкубок) и текущий
 сезон (идёт: расписание, часть сыгранных матчей, сетка кубка).
 
-Данные создаются через сервисы (`app/services/`), прямых вставок в таблицы нет. Единственное
-исключение — аккаунт судьи: сервиса создания пользователей пока нет (появится в задаче 4.2),
-поэтому он создаётся напрямую, как в `scripts/create_admin.py`. Логины и пароли команд пишутся
-в `seed_credentials.csv` (файл добавлен в `.gitignore`).
+Данные создаются через сервисы (`app/services/`), прямых вставок в таблицы нет — включая аккаунт
+судьи, который создаётся сервисом `users.create_user` (как в панели админа). Логины и пароли
+команд пишутся в `seed_credentials.csv` (файл добавлен в `.gitignore`).
 """
 
 import argparse
@@ -22,8 +21,7 @@ from sqlalchemy import func, select, text
 
 from app.core.config import BACKEND_DIR, settings
 from app.core.db import SessionLocal, engine
-from app.core.security import generate_password, hash_password
-from app.models import Base, Match, Tournament, User
+from app.models import Base, Match, Tournament
 from app.models.enums import (
     EventType,
     JoinedVia,
@@ -43,8 +41,8 @@ from app.services import (
     supercup,
     teams,
     tournaments,
+    users,
 )
-from app.services.audit import log_action
 
 # Структура данных
 DIVISIONS = (("Лига инженеров", 1), ("Лига магистров", 2), ("Лига бакалавров", 3))
@@ -360,20 +358,16 @@ async def seed(rng: random.Random) -> dict:
             await play_matches(session, matches, rosters, rng, has_penalties=False)
         await play_cup(session, current_cup, rosters, rng, season=current, limit=CURRENT_CUP_MATCHES)
 
-        # Судья (сервиса создания пользователей пока нет) и назначение на несколько матчей
-        referee_password = generate_password()
-        referee = User(
+        # Судья: аккаунт создаётся тем же сервисом, что и в панели админа (`users.create_user`),
+        # и назначается на несколько ближайших матчей
+        referee_account = await users.create_user(
+            session,
             login="ref-ivanov",
-            password_hash=hash_password(referee_password),
-            full_name="Иванов Иван Иванович",
             role=UserRole.REFEREE,
+            full_name="Иванов Иван Иванович",
         )
-        session.add(referee)
-        await session.flush()
-        await log_action(
-            session, None, "user.create", "user", referee.id,
-            {"login": referee.login, "role": "referee"},
-        )
+        referee = referee_account.user
+        referee_password = referee_account.password
         upcoming = list(
             await session.scalars(
                 select(Match)

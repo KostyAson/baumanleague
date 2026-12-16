@@ -34,20 +34,32 @@ class LoginRateLimiter:
         self._clock = clock
         self._failures: dict[LimitKey, deque[float]] = {}
 
-    def _recent(self, key: LimitKey, now: float) -> deque[float]:
-        timestamps = self._failures.setdefault(key, deque())
+    def _prune(self, now: float) -> None:
+        """Удаляет протухшие отметки и пустые ключи, чтобы словарь не рос бесконечно.
+
+        Без этого ключи (IP, логин), окно которых истекло, оставались бы в памяти навсегда:
+        у долго живущего процесса это утечка. Чистим все ключи на каждой операции — ключей
+        немного, и проход дешёвый.
+        """
         threshold = now - self._window
-        while timestamps and timestamps[0] <= threshold:
-            timestamps.popleft()
-        return timestamps
+        for key, timestamps in list(self._failures.items()):
+            while timestamps and timestamps[0] <= threshold:
+                timestamps.popleft()
+            if not timestamps:
+                del self._failures[key]
 
     def is_blocked(self, key: LimitKey) -> bool:
         """True, если набрано предельное число неудачных попыток за окно."""
-        return len(self._recent(key, self._clock())) >= self._max_attempts
+        now = self._clock()
+        self._prune(now)
+        timestamps = self._failures.get(key)
+        return timestamps is not None and len(timestamps) >= self._max_attempts
 
     def register_failure(self, key: LimitKey) -> None:
         """Отметить неудачную попытку входа."""
-        self._recent(key, self._clock()).append(self._clock())
+        now = self._clock()
+        self._prune(now)
+        self._failures.setdefault(key, deque()).append(now)
 
     def reset(self, key: LimitKey) -> None:
         """Сбросить счётчик (например, после успешного входа)."""

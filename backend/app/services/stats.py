@@ -5,7 +5,7 @@
 и разбивку по турнирам, и рейтинги.
 """
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 
 from sqlalchemy import Row, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,12 +54,6 @@ class PlayerStats:
         for item in fields(self):
             if item.name != "player_id":
                 setattr(self, item.name, getattr(self, item.name) + getattr(other, item.name))
-
-
-@dataclass
-class StatsBreakdown:
-    total: PlayerStats
-    by_tournament: dict[int, PlayerStats] = field(default_factory=dict)
 
 
 def _eligible_matches(
@@ -208,21 +202,6 @@ def fold(stats: dict[tuple[int, int], PlayerStats]) -> dict[int, PlayerStats]:
     for (pid, _), item in stats.items():
         totals.setdefault(pid, PlayerStats(pid)).add(item)
     return totals
-
-
-async def get_player_stats(
-    session: AsyncSession,
-    player_id: int,
-    *,
-    season_id: int | None = None,
-    tournament_id: int | None = None,
-) -> StatsBreakdown:
-    """Итог и разбивка по турнирам; игрок без матчей получает нулевую статистику."""
-    stats = await compute_stats(
-        session, player_id=player_id, season_id=season_id, tournament_id=tournament_id
-    )
-    total = fold(stats).get(player_id, PlayerStats(player_id))
-    return StatsBreakdown(total, {tid: item for (_, tid), item in stats.items()})
 
 
 def rank_players(

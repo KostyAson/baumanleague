@@ -8,11 +8,13 @@
 """
 
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import Match, MatchEvent, MatchLineup, MatchReferee, Tournament, TournamentTeam
 from app.models.enums import MatchStatus, ProtocolStatus, TournamentStatus, TournamentType
@@ -24,6 +26,18 @@ DEFAULT_INTERVAL_DAYS = 7
 
 # Отличает «аргумент не передан» от «передан None» при правке матча (например, снятие площадки).
 _UNSET: object = object()
+
+
+def match_date(match: Match) -> date:
+    """Дата матча в часовом поясе лиги (ТЗ, 3.7). Без даты — сегодняшняя.
+
+    «Дата матча» нужна там, где проверяется членство игрока на момент матча: состав на матч
+    (`protocol.set_lineup`) и заявка команды на дату матча (`queries.get_match_team_squad`).
+    Общая для обоих сервисов, чтобы правило считалось одинаково.
+    """
+    if match.scheduled_at is None:
+        return date.today()
+    return match.scheduled_at.astimezone(ZoneInfo(settings.timezone)).date()
 
 
 def round_robin(

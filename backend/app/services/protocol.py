@@ -15,12 +15,10 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
 from app.models import (
     Match,
@@ -41,7 +39,7 @@ from app.models.enums import (
 )
 from app.services.audit import log_action
 from app.services.bracket import advance_winner, retract_winner
-from app.services.schedule import get_match
+from app.services.schedule import get_match, match_date
 from app.services.supercup import record_supercup_winner, retract_supercup_winner
 from app.services.tournament_status import update_status_after_close, update_status_after_reopen
 
@@ -67,13 +65,6 @@ def _ensure_open(match: Match) -> None:
         raise AppError("PROTOCOL_CLOSED", "Протокол матча закрыт")
     if match.status == MatchStatus.CANCELLED:
         raise AppError("MATCH_CANCELLED", "Матч отменён")
-
-
-def _match_date(match: Match) -> date:
-    """Дата матча в часовом поясе лиги (ТЗ, 3.7). Без даты — сегодняшняя."""
-    if match.scheduled_at is None:
-        return date.today()
-    return match.scheduled_at.astimezone(ZoneInfo(settings.timezone)).date()
 
 
 async def _is_in_team_on(
@@ -132,7 +123,7 @@ async def set_lineup(
     if sum(1 for _, _, is_goalkeeper in players if is_goalkeeper) != 1:
         raise AppError("GOALKEEPER_REQUIRED", "В составе должен быть ровно один вратарь")
 
-    on = _match_date(match)
+    on = match_date(match)
     for player_id, _, _ in players:
         if not await _is_in_team_on(session, player_id, team_id, on):
             raise AppError("PLAYER_NOT_IN_TEAM", "Игрок не состоит в команде на дату матча")

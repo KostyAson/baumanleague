@@ -368,10 +368,10 @@ awaiting_consent ──(прежняя команда согласна)──►
 **Публичные эндпоинты:**
 - `GET /seasons`, `/seasons/{id}`
 - `GET /tournaments/{id}`, `/tournaments/{id}/standings`, `/tournaments/{id}/bracket`, `/tournaments/{id}/stats`
-- `GET /matches` (фильтры: season, tournament, round, team, date_from, date_to, status), `/matches/{id}`
-- `GET /teams`, `/teams/{id}` (название, логотип, общее фото, капитан, текущий дивизион, трофеи), `/teams/{id}/squad?season=` (заявка), `/teams/{id}/matches`
+- `GET /matches` (фильтры: season, tournament, round, team, date_from, date_to, status; сортировка `order=asc|desc` по дате), `/matches/{id}`
+- `GET /teams`, `/teams/{id}` (название, логотип, общее фото, капитан, текущий дивизион, трофеи), `/teams/{id}/squad?season=` (заявка), `/teams/{id}/matches`, `/teams/{id}/tournaments/{tournament_id}/stats` (строка таблицы и лучшие бомбардиры и ассистенты команды в турнире)
 - `GET /players` (фильтр `free_agent=true`), `/players/{id}` (включая `is_legionnaire` — признак «легионер» — и `captain_of`: команда, капитаном которой является игрок), `/players/{id}/stats`, `/players/{id}/matches`, `/players/{id}/history`
-- `GET /stats/leaders?season=&tournament=&metric=`
+- `GET /stats/leaders?season=&tournament=&metric=` (постранично, `Page`)
 
 **Авторизация:**
 - `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me`, `POST /auth/change-password`
@@ -380,7 +380,7 @@ awaiting_consent ──(прежняя команда согласна)──►
 - команда: `GET /captain/team`, загрузка логотипа и общего фото (`PUT /captain/team/logo`, `PUT /captain/team/photo`, `DELETE` для фото); назначение, смена и снятие капитана своей команды: `PUT /captain/team/captain`;
 - игроки состава: `PATCH /captain/players/{id}`, загрузка фото игрока;
 - исключение: `POST /captain/players/{id}/release`;
-- заявки: `GET`, `POST /captain/applications`, `POST /captain/applications/{id}/cancel`, загрузка документов;
+- заявки: `GET`, `POST /captain/applications`, `POST /captain/applications/{id}/cancel`, загрузка документов и фото нового игрока (`PUT /captain/applications/{id}/photo`);
 - проверка лимита легионеров для интерфейса: `GET /captain/team/legionnaire-slot`;
 - входящие запросы на переход: `GET /captain/transfer-requests`, `POST /captain/transfer-requests/{id}/consent` (сразу проводит переход), `POST /captain/transfer-requests/{id}/decline`;
 - матчи команды, состав на матч (пока протокол не закрыт, в том числе после начала матча): `PUT /captain/matches/{id}/lineup`.
@@ -393,19 +393,28 @@ awaiting_consent ──(прежняя команда согласна)──►
 **Админ** (`/admin`):
 - CRUD по всем сущностям;
 - команды:
+  - `GET /admin/teams`, `GET /admin/teams/{id}` — список (логин аккаунта, блокировка, капитан) и карточка (аккаунт, дивизион, состав);
+  - `GET /admin/teams/{id}/squad?season=` — состав сезона с идентификаторами членств (для правки);
   - `POST /admin/teams` — создаёт команду и аккаунт, один раз возвращает логин и пароль;
   - `PUT /admin/teams/{id}/captain` — назначить или снять капитана;
   - `POST /admin/teams/{id}/account/reset-password` — один раз возвращает новый пароль;
   - блокировка и разблокировка аккаунта;
-- заявки: `approve` и `reject`. Для `transfer` — из статусов `awaiting_consent` и `consent_declined`. Для `new_player` и `return` — из статуса `pending`;
+  - `DELETE /admin/teams/{id}` — только команда без ссылок (членства, матчи, участие в турнирах, награды, заявки), иначе 409 `IN_USE` со списком ссылок;
+- игроки: `GET /admin/players`, `GET /admin/players/{id}` (поиск по ФИО, фильтры `team`, `free_agent`, `legionnaire`; признак «легионер» и текущая команда), `DELETE /admin/players/{id}` — только игрок без истории (иначе 409 `IN_USE`);
+- матчи: `GET /admin/matches`, `GET /admin/matches/{id}` (фильтры публичного списка плюс `protocol_status` и `referee`), `DELETE /admin/matches/{id}` — только при открытом протоколе и не в завершённом турнире;
+- заявки: `GET /admin/applications` и страница заявки, `approve` и `reject`. Для `transfer` — из статусов `awaiting_consent` и `consent_declined`. Для `new_player` и `return` — из статуса `pending`;
+  - `POST /admin/applications` — подать заявку за команду без проверки трансферного окна;
+  - `POST /admin/applications/{id}/cancel` — отменить заявку за команду;
+  - `POST /admin/applications/{id}/consent` и `/decline` — согласие и отказ за прежнюю команду (переход проводится сразу или уходит к админу);
+  - `PUT /admin/applications/{id}/photo` — фото нового игрока;
 - прямые операции с составами: добавить, перевести, исключить, отменить исключение;
 - `POST /admin/seasons/{id}/open` (перенос составов);
 - генерация расписания, генерация и правка сетки кубка, определение участников суперкубка;
 - назначение судей, повторное открытие протокола;
-- пользователи (судьи, админы), награды, журнал аудита.
+- пользователи (судьи, админы): `GET /admin/users`, создание, правка и `DELETE /admin/users/{id}`; награды, журнал аудита.
 
 Ошибки возвращаются в одном формате: `{"detail": {"code": "...", "message": "..."}}`. Коды:
-`LEGIONNAIRE_LIMIT`, `TRANSFER_WINDOW_CLOSED`, `PLAYER_NOT_FREE_AGENT`, `PLAYER_HAS_PENDING_APPLICATION`, `APPLICATION_ALREADY_DECIDED`, `NOT_SOURCE_TEAM`, `PLAYER_ALREADY_CAPTAIN`, `PROTOCOL_CLOSED`.
+`LEGIONNAIRE_LIMIT`, `TRANSFER_WINDOW_CLOSED`, `PLAYER_NOT_FREE_AGENT`, `PLAYER_DUPLICATE_FREE_AGENT`, `PLAYER_ALREADY_IN_TEAM`, `PLAYER_HAS_PENDING_APPLICATION`, `APPLICATION_ALREADY_DECIDED`, `NOT_SOURCE_TEAM`, `PLAYER_ALREADY_CAPTAIN`, `PROTOCOL_CLOSED`, `IN_USE`.
 
 ## 11. Нефункциональные требования
 

@@ -148,14 +148,15 @@ async def test_team_recent_and_upcoming_matches(session: AsyncSession, world: Wo
     assert [m.id for m in upcoming] == [world.m2.id, world.m4.id]
 
 
-async def test_player_recent_matches(session: AsyncSession, world: World) -> None:
+async def test_player_matches(session: AsyncSession, world: World) -> None:
     player = await make_player(session)
     session.add(MatchLineup(match_id=world.m1.id, player_id=player.id, team_id=world.a.id))
     session.add(MatchLineup(match_id=world.m3.id, player_id=player.id, team_id=world.b.id))
     await session.flush()
 
-    items = await queries.get_player_recent_matches(session, player.id)
+    items, total = await queries.list_player_matches(session, player.id)
     assert [m.id for m in items] == [world.m3.id, world.m1.id]
+    assert total == 2
 
 
 async def test_team_squad_current_and_past_season(session: AsyncSession) -> None:
@@ -247,14 +248,14 @@ async def test_team_tournament_stats_without_standing(session: AsyncSession, wor
     assert stats.top_scorers == [] and stats.top_assists == []
 
 
-async def test_list_free_agents(session: AsyncSession, world: World) -> None:
+async def test_list_players_free_agent_filter(session: AsyncSession, world: World) -> None:
     free = await make_player(session, last_name="Свободный")
     occupied = await make_player(session, last_name="Занятый")
     await make_membership(
         session, occupied, world.a, world.season, joined_on=world.season.start_date
     )
 
-    items, total = await queries.list_free_agents(session)
+    items, total = await queries.list_players(session, free_agent=True)
     assert total == 1
     assert [p.id for p in items] == [free.id]
 

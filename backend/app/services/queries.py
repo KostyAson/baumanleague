@@ -34,7 +34,7 @@ from app.models import (
 )
 from app.models.enums import MatchStatus, ProtocolStatus, TournamentType
 from app.services import awards, history
-from app.services.schedule import get_match
+from app.services.schedule import get_match, match_date
 from app.services.seasons import get_season
 from app.services.standings import StandingRow, get_standings
 from app.services.stats import PlayerStats, compute_stats, fold, get_leaders, rank_players
@@ -382,14 +382,6 @@ async def list_player_matches(
     return items, total or 0
 
 
-async def get_player_recent_matches(
-    session: AsyncSession, player_id: int, *, limit: int = 10
-) -> list[Match]:
-    """Последние сыгранные матчи игрока (ТЗ, раздел 7): по 10 по умолчанию, от новых к старым."""
-    items, _ = await list_player_matches(session, player_id, limit=limit)
-    return items
-
-
 async def list_recent_matches(
     session: AsyncSession, *, season_id: int | None = None, limit: int = 5
 ) -> list[Match]:
@@ -564,13 +556,6 @@ async def list_players(
     )
     total = await session.scalar(select(func.count()).select_from(Player).where(*conditions))
     return items, total or 0
-
-
-async def list_free_agents(
-    session: AsyncSession, *, limit: int = DEFAULT_LIMIT, offset: int = 0
-) -> tuple[list[Player], int]:
-    """Свободные агенты: игроки без активного членства (ТЗ, раздел 5, п. 5). Список и всего."""
-    return await list_players(session, free_agent=True, limit=limit, offset=offset)
 
 
 async def get_player_stats_report(session: AsyncSession, player_id: int) -> PlayerStatsReport:
@@ -1127,13 +1112,6 @@ async def get_active_squad(session: AsyncSession, team_id: int) -> list[SquadEnt
     return [SquadEntry(membership, player) for membership, player in rows]
 
 
-def _match_day(match: Match) -> date:
-    """Дата матча в часовом поясе лиги (ТЗ, 3.7). Без даты — сегодняшняя."""
-    if match.scheduled_at is None:
-        return date.today()
-    return match.scheduled_at.astimezone(ZoneInfo(settings.timezone)).date()
-
-
 async def get_match_team_squad(
     session: AsyncSession, match_id: int, team_id: int
 ) -> list[SquadEntry]:
@@ -1143,7 +1121,7 @@ async def get_match_team_squad(
     и капитану для формы состава (`GET /referee/matches/{id}`, `/captain/matches/{id}/lineup`).
     """
     match = await get_match(session, match_id)
-    on = _match_day(match)
+    on = match_date(match)
     rows = await session.execute(
         select(SquadMembership, Player)
         .join(Player, Player.id == SquadMembership.player_id)

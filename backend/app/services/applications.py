@@ -123,7 +123,7 @@ async def _submit_new_player(
     ):
         if await get_active_membership(session, duplicate.id) is None:
             raise ConflictError(
-                "PLAYER_NOT_FREE_AGENT",
+                "PLAYER_DUPLICATE_FREE_AGENT",
                 "Такой игрок уже есть в базе и сейчас свободен: подайте заявку на возвращение",
             )
         raise ConflictError(

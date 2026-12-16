@@ -6,14 +6,13 @@
 
 from fastapi import APIRouter, Query
 
+from app.api import mappers
 from app.api.deps import SessionDep
 from app.core.errors import AppError
 from app.models.enums import TournamentType
 from app.schemas.common import ErrorResponse
 from app.schemas.season import DivisionRef, PlayerRef, TeamRef
 from app.schemas.tournament import (
-    BracketMatchOut,
-    BracketRoundOut,
     LeaderEntry,
     StandingRowOut,
     TournamentBracket,
@@ -93,30 +92,7 @@ async def get_tournament_bracket(tournament_id: int, session: SessionDep) -> Tou
     tournament = await get_tournament(session, tournament_id)
     if tournament.type != TournamentType.CUP:
         raise AppError("NOT_A_CUP", "Сетка строится только для кубка")
-    matches = await queries.get_bracket_matches(session, tournament.id)
-    rows = await queries.collect_match_rows(session, matches)
-
-    rounds: dict[int, list[BracketMatchOut]] = {}
-    for row in rows:
-        match = row.match
-        if match.bracket_slot is None:
-            continue
-        rounds.setdefault(match.round, []).append(
-            BracketMatchOut(
-                id=match.id,
-                slot=match.bracket_slot,
-                home_team=TeamRef.model_validate(row.home_team) if row.home_team else None,
-                away_team=TeamRef.model_validate(row.away_team) if row.away_team else None,
-                home_score=match.home_score,
-                away_score=match.away_score,
-                home_penalties=match.home_penalties,
-                away_penalties=match.away_penalties,
-                status=match.status,
-            )
-        )
-    return TournamentBracket(
-        rounds=[BracketRoundOut(round=number, matches=rounds[number]) for number in sorted(rounds)]
-    )
+    return await mappers.tournament_bracket(session, tournament.id)
 
 
 @router.get(
