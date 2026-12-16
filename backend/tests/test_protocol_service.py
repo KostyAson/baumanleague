@@ -663,6 +663,46 @@ async def test_close_protocol_cup_win_needs_no_penalties(session: AsyncSession) 
     assert closed.status == MatchStatus.FINISHED
 
 
+async def test_close_protocol_cup_rejects_penalties_without_draw(session: AsyncSession) -> None:
+    """В кубке серия пенальти допустима только при ничьей, иначе `PENALTIES_NOT_ALLOWED` (4.7)."""
+    match, home, away, tournament, home_players, away_players = await set_up_playable(
+        session, tournament_type=TournamentType.CUP
+    )
+    await set_events(
+        session,
+        match.id,
+        [
+            EventInput(EventType.GOAL, home_players[1].id),
+            EventInput(EventType.GOAL, home_players[1].id),
+            EventInput(EventType.GOAL, away_players[1].id),
+        ],
+    )
+    await set_result(
+        session, match.id, home_score=2, away_score=1, home_penalties=4, away_penalties=3
+    )
+
+    with pytest.raises(AppError) as exc:
+        await close_protocol(session, match.id)
+    assert exc.value.code == "PENALTIES_NOT_ALLOWED"
+
+
+async def test_close_protocol_supercup_rejects_penalties_without_draw(
+    session: AsyncSession,
+) -> None:
+    """В суперкубке при не-ничьём счёте серия пенальти тоже запрещена (4.7)."""
+    match, home, away, tournament, home_players, away_players = await set_up_playable(
+        session, tournament_type=TournamentType.SUPERCUP
+    )
+    await set_events(session, match.id, [EventInput(EventType.GOAL, away_players[1].id)])
+    await set_result(
+        session, match.id, home_score=0, away_score=1, home_penalties=5, away_penalties=4
+    )
+
+    with pytest.raises(AppError) as exc:
+        await close_protocol(session, match.id)
+    assert exc.value.code == "PENALTIES_NOT_ALLOWED"
+
+
 async def test_close_protocol_technical_result_skips_checks(session: AsyncSession) -> None:
     match, home, away, season, tournament = await make_match_with_teams(session)
     await set_technical_result(session, match.id, TechnicalResult.HOME_WIN)

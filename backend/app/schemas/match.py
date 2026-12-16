@@ -217,10 +217,13 @@ class BracketSlotUpdate(BaseModel):
 
 
 class LineupPlayerInput(BaseModel):
-    """Игрок состава на матч: номер и отметка вратаря (ТЗ, раздел 8)."""
+    """Игрок состава на матч: номер и отметка вратаря (ТЗ, раздел 8).
+
+    Номер на футболке — 0..999, как ограничение БД `match_lineup.shirt_number` (задача 4.6).
+    """
 
     player_id: int
-    shirt_number: int | None = None
+    shirt_number: int | None = Field(default=None, ge=0, le=999)
     is_goalkeeper: bool = False
 
 

@@ -61,10 +61,15 @@ async def list_matches(
     date_from: date | None = Query(default=None, description="Дата матча от (по часовому поясу лиги)"),
     date_to: date | None = Query(default=None, description="Дата матча до (по часовому поясу лиги)"),
     status: MatchStatus | None = Query(default=None, description="Статус матча"),
+    order: queries.MatchOrder = Query(
+        default=queries.MatchOrder.ASC,
+        description="Порядок по дате матча: asc — от старых к новым (по умолчанию), desc — наоборот",
+    ),
 ) -> Page[MatchListItem]:
     """Матчи с фильтрами и пагинацией (ТЗ, 3.7, 5 п. 4).
 
-    Сортировка по дате матча (без даты — в конце), затем по id.
+    Сортировка по дате матча (без даты — в конце), затем по id; направление задаёт `order`
+    (задача 4.4).
     """
     items, total = await queries.list_matches(
         session,
@@ -75,6 +80,7 @@ async def list_matches(
         date_from=date_from,
         date_to=date_to,
         status=status,
+        order=order,
         limit=pagination.limit,
         offset=pagination.offset,
     )

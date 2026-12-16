@@ -85,3 +85,36 @@ async def test_event_constraints(session: AsyncSession) -> None:
     await expect_integrity_error(session, event(type=EventType.GOAL, minute=61))
     await expect_integrity_error(session, event(type=EventType.YELLOW, assist_player_id=p2.id))
     await expect_integrity_error(session, event(type=EventType.GOAL, assist_player_id=p1.id))
+
+
+async def test_lineup_shirt_number_range(session: AsyncSession) -> None:
+    """Номер на футболке в составе матча: 0..999, как у squad_membership (задача 4.6)."""
+    season = await make_season(session)
+    team_a, team_b = await make_team(session), await make_team(session)
+    tournament = await make_tournament(session, season)
+    match = await make_match(session, tournament, team_a, team_b)
+    player, extra, negative = (
+        await make_player(session),
+        await make_player(session),
+        await make_player(session),
+    )
+
+    # Границы диапазона допустимы
+    session.add(
+        MatchLineup(match_id=match.id, player_id=player.id, team_id=team_a.id, shirt_number=999)
+    )
+    session.add(
+        MatchLineup(match_id=match.id, player_id=extra.id, team_id=team_a.id, shirt_number=0)
+    )
+    await session.flush()
+
+    await expect_integrity_error(
+        session,
+        MatchLineup(
+            match_id=match.id, player_id=negative.id, team_id=team_a.id, shirt_number=1000
+        ),
+    )
+    await expect_integrity_error(
+        session,
+        MatchLineup(match_id=match.id, player_id=negative.id, team_id=team_a.id, shirt_number=-1),
+    )

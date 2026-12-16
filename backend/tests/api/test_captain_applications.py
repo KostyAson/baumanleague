@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -15,6 +16,12 @@ from tests.conftest import Api
 from tests.factories import make_membership, make_player, make_season, make_team, make_user
 
 PASSWORD = "captain-secret-1"
+
+
+def _png_bytes() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 8), (10, 200, 10)).save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 @pytest.fixture
@@ -339,3 +346,98 @@ async def test_application_documents(api: Api, storage: Path) -> None:
         files={"file": ("scan.pdf", io.BytesIO(b"%PDF-1.7 x"), "application/pdf")},
     )
     assert denied.status_code == 403
+
+
+async def test_application_photo_uploaded_as_file_and_removed_on_cancel(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Фото нового игрока — только файлом; при отмене заявки файл удаляется (задача 4.2)."""
+    media, private = tmp_path / "media", tmp_path / "private"
+    monkeypatch.setattr(settings, "media_dir", media)
+    monkeypatch.setattr(settings, "private_dir", private)
+    await _future_season(api)
+    _team, header = await _captain(api, "cap-a")
+
+    # Произвольный URL в заявке передать нельзя: поля photo_url в схеме больше нет
+    created = await api.client.post(
+        "/api/v1/captain/applications",
+        headers={"Authorization": header},
+        json={
+            "type": "new_player",
+            "last_name": "Фотов",
+            "first_name": "Игрок",
+            "photo_url": "http://evil.example/photo.png",
+        },
+    )
+    assert created.status_code == 201, created.text
+    application_id = created.json()["id"]
+    assert created.json()["new_photo_url"] is None
+
+    uploaded = await api.client.put(
+        f"/api/v1/captain/applications/{application_id}/photo",
+        headers={"Authorization": header},
+        files={"file": ("photo.png", io.BytesIO(_png_bytes()), "image/png")},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    url = uploaded.json()["url"]
+    assert url.startswith("/media/players/")
+    saved = media / url[len("/media/") :]
+    assert saved.is_file()
+
+    listed = await api.client.get(
+        "/api/v1/captain/applications", headers={"Authorization": header}
+    )
+    assert listed.json()["items"][0]["new_photo_url"] == url
+
+    cancelled = await api.client.post(
+        f"/api/v1/captain/applications/{application_id}/cancel",
+        headers={"Authorization": header},
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["new_photo_url"] is None
+    assert not saved.exists()
+
+
+async def test_application_photo_rejects_foreign_and_not_new_player(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Фото доступно только своей заявке `new_player` (задача 4.2)."""
+    media, private = tmp_path / "media", tmp_path / "private"
+    monkeypatch.setattr(settings, "media_dir", media)
+    monkeypatch.setattr(settings, "private_dir", private)
+    season = await _future_season(api)
+    team, header = await _captain(api, "cap-a")
+    other_team = await make_team(api.session)
+    foreign = SquadApplication(
+        type=ApplicationType.NEW_PLAYER,
+        season_id=season.id,
+        team_id=other_team.id,
+        new_last_name="Чужой",
+        new_first_name="Игрок",
+        status=ApplicationStatus.PENDING,
+    )
+    free_agent = await make_player(api.session)
+    returning = SquadApplication(
+        type=ApplicationType.RETURN,
+        season_id=season.id,
+        team_id=team.id,
+        player_id=free_agent.id,
+        status=ApplicationStatus.PENDING,
+    )
+    api.session.add_all([foreign, returning])
+    await api.session.flush()
+
+    denied = await api.client.put(
+        f"/api/v1/captain/applications/{foreign.id}/photo",
+        headers={"Authorization": header},
+        files={"file": ("photo.png", io.BytesIO(_png_bytes()), "image/png")},
+    )
+    assert denied.status_code == 403
+
+    not_new_player = await api.client.put(
+        f"/api/v1/captain/applications/{returning.id}/photo",
+        headers={"Authorization": header},
+        files={"file": ("photo.png", io.BytesIO(_png_bytes()), "image/png")},
+    )
+    assert not_new_player.status_code == 400
+    assert not_new_player.json()["detail"]["code"] == "NOT_A_NEW_PLAYER_APPLICATION"

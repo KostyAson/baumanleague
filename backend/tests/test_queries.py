@@ -627,8 +627,11 @@ async def test_get_stats_leaders_team_ignores_non_played_matches(
     session.add(MatchLineup(match_id=cancelled.id, player_id=scorer.id, team_id=other_team.id))
     await session.flush()
 
-    leaders = await queries.get_stats_leaders(session, "goals", tournament_id=world.league.id)
+    leaders, total = await queries.get_stats_leaders(
+        session, "goals", tournament_id=world.league.id
+    )
     assert [line.player.id for line in leaders] == [scorer.id]
+    assert total == 1  # всего игроков с ненулевым показателем (задача 4.3)
     assert leaders[0].team is not None and leaders[0].team.id == world.a.id
 
 
@@ -643,13 +646,19 @@ async def test_get_stats_leaders_with_team(session: AsyncSession, world: World) 
     )
     await session.flush()
 
-    leaders = await queries.get_stats_leaders(session, "goals", tournament_id=world.league.id)
+    leaders, total = await queries.get_stats_leaders(
+        session, "goals", tournament_id=world.league.id
+    )
     assert [line.player.id for line in leaders] == [scorer.id]
     assert (leaders[0].place, leaders[0].value) == (1, 2)
+    assert total == 1
     assert leaders[0].team is not None and leaders[0].team.id == world.a.id
 
-    by_season = await queries.get_stats_leaders(session, "goals", season_id=world.season.id)
+    by_season, season_total = await queries.get_stats_leaders(
+        session, "goals", season_id=world.season.id
+    )
     assert by_season[0].player.id == scorer.id
+    assert season_total == 1
     assert by_season[0].team is not None and by_season[0].team.id == world.a.id
 
 # --- Выборки панели админа (этап 3 fix_plan: 3.1–3.4) ---------------------------------------

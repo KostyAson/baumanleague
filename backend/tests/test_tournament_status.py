@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.models import Tournament
-from app.models.enums import TechnicalResult, TournamentStatus, TournamentType
+from app.models.enums import MatchStatus, TechnicalResult, TournamentStatus, TournamentType
 from app.services.protocol import close_protocol, reopen_protocol, set_technical_result
 from app.services.tournament_status import finish_tournament, set_winner
 from tests.factories import make_division, make_match, make_season, make_team, make_tournament

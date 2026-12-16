@@ -177,3 +177,204 @@
   `backend/app/models/__init__.py` и `.gitignore` по-прежнему принадлежат root.
 - Изменения рабочей копии не закоммичены (`.git/` принадлежит root).
 
+## Этап 3. Админ-API — выполнен
+
+До начала работы проверено, что все методы этапа в проекте отсутствуют: в `api/admin/*` были только
+POST/PATCH/PUT-эндпоинты, нужных GET/DELETE и `/admin/applications` submit/cancel/consent/decline
+не было; в `BracketMatchOut` не было `id`. Новые методы добавлены в существующие модули и схемы;
+каждый новый изменяющий эндпоинт внесён в `ENDPOINT_AUDIT_ACTIONS` (`tests/api/test_permissions.py`).
+
+### 3.1 `GET /admin/teams` и `GET /admin/teams/{id}` — готово
+- `api/admin/teams.py`, `schemas/team.py` (`TeamAdminListItem`, `TeamAdminDetail`,
+  `TeamAdminSquadPlayer`, `TeamAdminSquad`), `services/queries.py` (`list_admin_teams`,
+  `AdminTeamRow`).
+- Список: поиск по названию и короткому названию, пагинация; в строке — команда, логин аккаунта
+  (`account_login`), `is_active` аккаунта, капитан (`captain_player_id` и `captain` — `PlayerRef`).
+- Карточка: команда (`TeamAdminOut`), аккаунт (`TeamAccountOut`), капитан, текущий дивизион
+  (`DivisionRef`), текущий состав с `membership_id` (`TeamAdminSquadPlayer`).
+- Тесты `tests/api/test_admin_teams.py`: `test_list_teams_with_account_captain_and_search`,
+  `test_team_detail_account_division_and_squad`; `tests/test_queries.py`:
+  `test_list_admin_teams_with_account_captain_and_search`.
+
+### 3.2 `GET /admin/players` и `GET /admin/players/{id}` — готово
+- `api/admin/players.py`, `schemas/player.py` (`PlayerAdminListItem`, `PlayerAdminDetail`,
+  `PlayerAdminMembership`), `services/queries.py` (`list_admin_players`, `AdminPlayerRow`,
+  `get_player_memberships_admin`).
+- Список: поиск по ФИО, фильтры `team` (активное членство), `free_agent`, `legionnaire`
+  (`true`/`false`), пагинация; в строке — признак «легионер» и текущая команда (`team = null` —
+  свободный агент).
+- Карточка: игрок, текущая команда, `captain_of`, история членств (команда, сезон, даты и способы
+  прихода и ухода, номер).
+- Тесты `tests/api/test_admin_players.py`: `test_list_players_search_filters_and_team`,
+  `test_player_detail_memberships_captain_of_and_team`; `tests/test_queries.py`:
+  `test_list_admin_players_filters`, `test_list_team_memberships_for_season_includes_closed`.
+
+### 3.3 Состав команды для админа — готово
+- `GET /admin/teams/{id}/squad?season=` (`api/admin/teams.py`, `TeamAdminSquad` в `schemas/team.py`,
+  `queries.list_team_memberships_for_season`): все членства сезона (и активные, и закрытые) с
+  `membership_id`, датами прихода и ухода, способами прихода и ухода, номером; сезон по умолчанию —
+  текущий.
+- Тест `tests/api/test_admin_teams.py::test_team_squad_by_season_includes_closed_memberships`.
+
+### 3.4 `GET /admin/matches` и `GET /admin/matches/{id}` — готово
+- `api/admin/matches.py`, `schemas/match.py` (`MatchAdminListItem`, `MatchAdminDetail`),
+  `services/queries.py` (`list_matches` получил `protocol_status`, `referee_id`, `referee`;
+  `list_admin_match_rows`, `AdminMatchRow`).
+- Список: фильтры публичного списка плюс `protocol_status`, `referee` (id назначенного судьи) и
+  `referee_name` (подстрока `referee_name` архива); в строке — протокол (`protocol_status`) и судья
+  (`referee`, `referee_name`).
+- Карточка: матч (поля `MatchAdminOut`), турнир, команды, площадка, MVP, судьи, составы, события.
+- Тесты `tests/api/test_admin_protocol.py`: `test_list_matches_filters_and_admin_fields`,
+  `test_match_detail_referees_lineups_events`.
+
+### 3.5 Сетка с id матча — готово
+- `schemas/tournament.py::BracketMatchOut.id: int`; заполняется в публичном
+  `/tournaments/{id}/bracket` (`api/public/tournaments.py`) и в админской генерации/ответе сетки
+  (`api/admin/tournaments.py`).
+- Тест `tests/api/test_admin_protocol.py::test_bracket_matches_include_id` (id в публичной и
+  админской сетке, `PUT /admin/matches/{id}/bracket-slot` вызывается по id из сетки).
+
+### 3.6 `DELETE /admin/teams/{id}` — готово
+- `services/teams.py::delete_team` (`_team_references`): удаляется только команда без ссылок —
+  членства, матчи, участие в турнирах, награды, заявки; иначе 409 `IN_USE` со списком ссылок в
+  `message`. Аккаунт команды удаляется вместе с командой. Аудит `team.delete`.
+- Тесты `tests/api/test_admin_teams.py`: `test_delete_empty_team_cascades_account`,
+  `test_delete_team_with_history_conflict_in_use`, `test_delete_team_not_found`;
+  `tests/test_teams_service.py`: `test_delete_team_without_history_and_account`,
+  `test_delete_team_rejects_team_with_membership`.
+
+### 3.7 `DELETE /admin/players/{id}` — готово
+- `services/players.py::delete_player` (`_player_references`): удаляется только игрок без членств,
+  составов, событий, MVP, наград и заявок; иначе 409 `IN_USE`. Отметка капитана у команды снимается;
+  фото удаляется после commit (`files.delete_media`). Аудит `player.delete`.
+- Тесты `tests/api/test_admin_players.py`: `test_delete_player_clears_captain_and_audits`,
+  `test_delete_player_with_history_conflict_in_use`, `test_delete_player_not_found`;
+  `tests/test_players_service.py`: `test_delete_player_clears_captain_and_returns_photo`,
+  `test_delete_player_rejects_player_with_membership`.
+
+### 3.8 `DELETE /admin/matches/{id}` — готово
+- `services/schedule.py::delete_match`: нельзя удалить матч с закрытым протоколом (`PROTOCOL_CLOSED`),
+  матч завершённого турнира (`TOURNAMENT_FINISHED`) и матч сетки кубка после начала первого раунда
+  (`BRACKET_LOCKED`). Составы, события и назначения судей удаляются; аудит `match.delete`.
+- Тесты `tests/api/test_admin_protocol.py`: `test_delete_empty_scheduled_match`,
+  `test_delete_match_rejects_closed_protocol`, `test_delete_match_rejects_finished_tournament`,
+  `test_delete_bracket_match_blocked_after_first_round_started` (плюс `BRACKET_LOCKED` для открытого
+  матча следующего раунда); `tests/test_schedule_service.py`: `test_delete_scheduled_match`,
+  `test_delete_match_rejects_closed_and_finished`.
+
+### 3.9 `DELETE /admin/users/{id}` — готово
+- `services/users.py::delete_user`: нельзя удалить себя (`CANNOT_DELETE_SELF`) и судью, назначенного
+  на матчи (`USER_ASSIGNED_AS_REFEREE`); аккаунт капитана сюда не попадает (`USER_NOT_FOUND`).
+  Записи аудита и заявок сохраняются с `user_id = NULL`. Аудит `user.delete`.
+- Тесты `tests/api/test_admin_users.py`: `test_delete_staff_user_and_audit`,
+  `test_delete_self_is_forbidden`, `test_delete_assigned_referee_is_forbidden`,
+  `test_delete_user_not_found_and_captain_rejected`; `tests/test_users_service.py`:
+  `test_delete_user_removes_staff_account`, `test_delete_user_rejects_self_and_assigned_referee`.
+
+### 3.10 Админ: подача и отмена заявок — готово
+- `api/admin/applications.py`: `POST /admin/applications` (схема `AdminApplicationCreate` — `team_id`
+  плюс поля `ApplicationCreate`; `submit_application(..., check_window=False, created_by=admin.id)`),
+  `POST /admin/applications/{id}/cancel` (`cancel_application(..., team_id=None)`).
+- Тесты `tests/api/test_admin_applications.py`:
+  `test_admin_submits_new_player_application_without_window`,
+  `test_admin_submits_return_application_for_player`, `test_admin_cancels_any_pending_application`.
+
+### 3.11 Админ: согласие и отказ за прежнюю команду — готово
+- `api/admin/applications.py`: `POST /admin/applications/{id}/consent` и `/decline` — `consent_transfer`
+  и `decline_transfer` с `team_id = application.from_team_id`; для не-`transfer` — 400 `NOT_A_TRANSFER`;
+  тело отказа — `ApplicationDeclineRequest` (необязательный комментарий).
+- Тесты `tests/api/test_admin_applications.py`: `test_admin_consent_transfer_moves_player`,
+  `test_admin_decline_transfer_moves_to_consent_declined`, `test_admin_consent_not_a_transfer`.
+
+- Карта аудита: в `tests/api/test_permissions.py::ENDPOINT_AUDIT_ACTIONS` добавлены
+  `DELETE /admin/users/{user_id}` → `user.delete`, `DELETE /admin/teams/{team_id}` → `team.delete`,
+  `DELETE /admin/players/{player_id}` → `player.delete`,
+  `DELETE /admin/matches/{match_id}` → `match.delete`, `POST /admin/applications` →
+  `application.submit`, `POST /admin/applications/{id}/cancel` → `application.cancel`,
+  `POST /admin/applications/{id}/consent` → `application.consent`,
+  `POST /admin/applications/{id}/decline` → `application.decline`.
+- Проверка: `pytest` — 835 тестов, все проходят (~135 с), покрытие 98.71%; `alembic check` — «No new
+  upgrade operations detected». Миграции не требовались.
+- `docs/plan.md` и `docs/implemented.md` не менялись; изменения рабочей копии не закоммичены
+  (`.git/` принадлежит root).
+
+## Этап 4. Прочие пробелы ТЗ — выполнен (кроме 4.8)
+
+До начала работы проверено, что методы этапа в проекте отсутствуют: `/teams/{id}/tournaments/{tid}/stats`
+не было, `GET /stats/leaders` отдавал `list[LeaderEntry]` вместо `Page`, у `GET /matches` не было
+`order`, `match_winner` не считал проход «без игры» победителем, у `match_lineup.shirt_number` не
+было CHECK, `_check_penalties` не запрещал пенальти при не-ничьей, фото заявки передавалось
+`photo_url` в `ApplicationCreate`, а эндпоинтов `PUT .../photo` для заявки не было.
+Новые изменяющие эндпоинты внесены в `ENDPOINT_AUDIT_ACTIONS` (`tests/api/test_permissions.py`).
+
+### 4.1 Статистика команды в турнире — готово
+- `GET /teams/{team_id}/tournaments/{tournament_id}/stats` (`api/public/teams.py`), схемы
+  `TeamTournamentStatsOut` и `TeamPlayerStatOut` (`schemas/team.py`), сервис
+  `queries.get_team_tournament_stats` (был готов). Ответ: команда, турнир, строка таблицы
+  (`StandingRowOut`, только у лиги; у кубка и суперкубка `standing = null`) и `top_scorers` /
+  `top_assists` (игрок, значение, число игр; только ненулевые, не больше `limit`, по умолчанию 5).
+- Тесты `tests/api/test_public_teams.py`: `test_team_tournament_stats`,
+  `test_team_tournament_stats_without_standing`, `test_team_tournament_stats_not_found`.
+
+### 4.2 Фото нового игрока в заявке — готово
+- `PUT /captain/applications/{id}/photo` (`api/captain/applications.py`) и
+  `PUT /admin/applications/{id}/photo` (`api/admin/applications.py`) через
+  `files.set_application_photo`; ответ `MediaFileOut` (`url`), прежний файл удаляется после commit.
+- `files.set_application_photo` теперь отклоняет рассмотренную заявку (`APPLICATION_ALREADY_DECIDED`)
+  и только `new_player` (`NOT_A_NEW_PLAYER_APPLICATION`). Новый `files.remove_application_photo`
+  снимает `new_photo_url` и возвращает прежний путь; файл удаляется после commit.
+  `files.delete_media` вызывается при отмене заявки (капитан и админ) и при её отклонении (админ).
+- Из `schemas/application.py::ApplicationCreate` убрано поле `photo_url`; `photo_url` убран из
+  `services/applications.submit_application` и `_submit_new_player`. Произвольный URL передать нельзя.
+- Карта аудита: `PUT /captain/applications/{id}/photo` и `PUT /admin/applications/{id}/photo` →
+  `application.set_photo`.
+- Тесты: `tests/api/test_captain_applications.py::test_application_photo_uploaded_as_file_and_removed_on_cancel`,
+  `test_application_photo_rejects_foreign_and_not_new_player`;
+  `tests/api/test_admin_applications.py::test_admin_uploads_application_photo_and_reject_removes_it`;
+  `tests/test_files.py::test_set_application_photo_rejected_after_decision`, `test_remove_application_photo`.
+
+### 4.3 `GET /stats/leaders` в формате `Page` — готово
+- `services/stats.py::get_leaders` теперь возвращает `(места страницы, total)`, где `total` — число
+  игроков с ненулевым показателем; `queries.get_stats_leaders` — `(строки, total)`;
+  `api/public/stats.py` отдаёт `Page[LeaderEntry]` (`items`, `total`, `limit`, `offset`).
+- Тесты `tests/api/test_public_stats.py` обновлены под `Page` (`test_stats_leaders_by_tournament`,
+  `test_stats_leaders_by_season_and_metric`, `test_stats_leaders_pagination`, `test_stats_leaders_empty`);
+  `tests/test_stats_filters.py::test_leaders_ranking_with_shared_places` проверяет `total`;
+  `tests/test_queries.py::test_get_stats_leaders_team_ignores_non_played_matches`,
+  `test_get_stats_leaders_with_team`.
+
+### 4.4 Сортировка `GET /matches` — готово
+- `queries.MatchOrder` (`asc` / `desc`), параметр `order` у `queries.list_matches` и
+  `GET /matches`; по умолчанию `asc` (от старых к новым), матчи без даты — в конце в любом порядке.
+  Неизвестное значение — 422.
+- Тест `tests/api/test_public_matches.py::test_list_matches_order`.
+
+### 4.5 Победитель кубка с финалом «без игры» — готово
+- `services/bracket.py::match_winner`: матч `cancelled` с одной командой — проход этой команды
+  (`home` или `away` при пустом сопернике); отменённый матч с двумя командами и пустой — `None`.
+  `finish_tournament` и `set_winner` теперь дают победителя кубка с финалом «без игры».
+- Тесты: `tests/test_bracket_advance.py::test_match_winner_of_walkover_returns_the_single_team`;
+  `tests/test_tournament_status.py` (импорт `MatchStatus`; существующие тесты кубка и суперкубка
+  проходят).
+
+### 4.6 Номер на футболке в составе — готово
+- Модель `MatchLineup`: CHECK `shirt_number IS NULL OR shirt_number BETWEEN 0 AND 999`
+  (`ck_match_lineup_shirt_number_range`); миграция `8705eb1aec6c` (revises `b413e72459a3`),
+  применена к основной и тестовой БД.
+- В `schemas/match.py::LineupPlayerInput` и `schemas/squad.py::ShirtNumberUpdate` добавлено
+  `Field(default=None, ge=0, le=999)` (на уровне схемы — 422).
+- Тест `tests/test_db_protocol_constraints.py::test_lineup_shirt_number_range`.
+
+### 4.7 Пенальти при не-ничьей — готово
+- `services/protocol.py::_check_penalties`: в кубке и суперкубке при не-ничьём счёте серия
+  пенальти запрещена (`PENALTIES_NOT_ALLOWED`); при ничьей по-прежнему обязательна и не может быть
+  равной (`PENALTIES_REQUIRED`). В лиге не заполняется (`PENALTIES_NOT_ALLOWED`).
+- Тесты `tests/test_protocol_service.py::test_close_protocol_cup_rejects_penalties_without_draw`,
+  `test_close_protocol_supercup_rejects_penalties_without_draw`.
+
+### 4.8 «10 команд в дивизионе» — не выполнялось (по желанию, исключено по просьбе)
+
+- Проверка: `pytest` — 850 тестов, все проходят (~134 с), покрытие 98.73%; `alembic check` — «No new
+  upgrade operations detected» (основная и тестовая БД на `8705eb1aec6c (head)`).
+- `docs/plan.md` и `docs/implemented.md` не менялись; изменения рабочей копии не закоммичены
+  (`.git/` принадлежит root).

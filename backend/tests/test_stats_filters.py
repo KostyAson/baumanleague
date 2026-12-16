@@ -62,26 +62,31 @@ async def test_leaders_ranking_with_shared_places(session: AsyncSession, world: 
     await w.play((2, 1), [(EventType.GOAL, w.h2, None), (EventType.GOAL, w.a1, None)])
     await w.session.flush()
 
-    goals = await get_leaders(session, "goals")
+    goals, total = await get_leaders(session, "goals")
     assert [(place, s.player_id, s.goals) for place, s in goals] == [
         (1, w.h1.id, 2),
         (1, w.h2.id, 2),
         (3, w.a1.id, 1),
     ]
+    # total — число игроков с ненулевым показателем, а не размер страницы (задача 4.3)
+    assert total == 3
     # h1: 2 гола + 1 пас, h2: 2 гола + 1 пас -> делят первое место; a1 (1 гол) — третий
-    contributions = await get_leaders(session, "goal_contributions")
+    contributions, contributions_total = await get_leaders(session, "goal_contributions")
     assert [(p, s.player_id, s.goal_contributions) for p, s in contributions] == [
         (1, w.h1.id, 3),
         (1, w.h2.id, 3),
         (3, w.a1.id, 1),
     ]
+    assert contributions_total == 3
     # сухой матч (3:0) у вратаря хозяев; во втором матче он пропустил 1
-    assert [(p, s.player_id) for p, s in await get_leaders(session, "clean_sheets")] == [
-        (1, w.hgk.id)
-    ]
-    # лимит и смещение
-    assert len(await get_leaders(session, "goals", limit=1)) == 1
-    assert [p for p, _ in await get_leaders(session, "goals", offset=2)] == [3]
+    clean_sheets, clean_sheets_total = await get_leaders(session, "clean_sheets")
+    assert [(p, s.player_id) for p, s in clean_sheets] == [(1, w.hgk.id)]
+    assert clean_sheets_total == 1
+    # лимит и смещение: total отражает весь рейтинг, а не страницу
+    page, page_total = await get_leaders(session, "goals", limit=1)
+    assert len(page) == 1 and page_total == 3
+    second_page, _ = await get_leaders(session, "goals", offset=2)
+    assert [p for p, _ in second_page] == [3]
 
 
 async def test_unknown_metric(session: AsyncSession) -> None:

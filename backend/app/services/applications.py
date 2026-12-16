@@ -116,7 +116,6 @@ async def _submit_new_player(
     first_name: str,
     middle_name: str | None,
     birth_date: date | None,
-    photo_url: str | None,
     is_legionnaire: bool,
 ) -> dict:
     for duplicate in await find_duplicate_players(
@@ -143,7 +142,6 @@ async def _submit_new_player(
         "new_first_name": first_name.strip(),
         "new_middle_name": middle_name.strip() if middle_name else None,
         "new_birth_date": birth_date,
-        "new_photo_url": photo_url,
         "new_is_legionnaire": is_legionnaire,
     }
 
@@ -204,12 +202,15 @@ async def submit_application(
     first_name: str | None = None,
     middle_name: str | None = None,
     birth_date: date | None = None,
-    photo_url: str | None = None,
     is_legionnaire: bool = False,
     today: date | None = None,
     check_window: bool = True,
 ) -> SquadApplication:
-    """Подача заявки. `transfer` уходит прежней команде, `new_player` и `return` — админу."""
+    """Подача заявки. `transfer` уходит прежней команде, `new_player` и `return` — админу.
+
+    Фото нового игрока не передаётся при подаче: его загружают файлом отдельным эндпоинтом
+    (`files.set_application_photo`, задача 4.2).
+    """
     season = await get_current_season(session)
     if check_window:
         await ensure_transfer_window_open(session, season, today)
@@ -226,7 +227,6 @@ async def submit_application(
             first_name=first_name,
             middle_name=middle_name,
             birth_date=birth_date,
-            photo_url=photo_url,
             is_legionnaire=is_legionnaire,
         )
         status = ApplicationStatus.PENDING

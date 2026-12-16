@@ -73,8 +73,11 @@ class ApplicationRejectRequest(BaseModel):
 class ApplicationCreate(BaseModel):
     """Подача заявки командой (ТЗ, 6.1; задача 4.10).
 
-    Для `new_player` заполняются ФИО, дата рождения, фото и признак «легионер»; для `return` и
+    Для `new_player` заполняются ФИО, дата рождения и признак «легионер»; для `return` и
     `transfer` — `player_id`. Проверки (окно, статус игрока, лимит легионеров) выполняет сервис.
+
+    Фото нового игрока передаётся не ссылкой, а файлом: `PUT /captain/applications/{id}/photo`
+    или `PUT /admin/applications/{id}/photo` (задача 4.2).
     """
 
     type: ApplicationType
@@ -83,7 +86,6 @@ class ApplicationCreate(BaseModel):
     first_name: str | None = None
     middle_name: str | None = None
     birth_date: date | None = None
-    photo_url: str | None = None
     is_legionnaire: bool = False
 
 

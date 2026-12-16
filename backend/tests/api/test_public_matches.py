@@ -228,3 +228,41 @@ async def test_match_not_found(api: Api) -> None:
     assert response.status_code == 404
     assert response.json()["detail"]["code"] == "MATCH_NOT_FOUND"
 
+
+async def test_list_matches_order(api: Api) -> None:
+    """Порядок по дате: `order` задаёт направление, матч без даты — всегда в конце (4.4)."""
+    world = await World(api.session).build()
+    undated = await make_match(
+        api.session, world.league, world.b, world.a, round=3, status=MatchStatus.SCHEDULED
+    )
+
+    ascending = await api.client.get("/api/v1/matches", params={"order": "asc"})
+    assert ascending.status_code == 200
+    assert [item["id"] for item in ascending.json()["items"]] == [
+        world.finished.id,
+        world.scheduled.id,
+        world.postponed.id,
+        undated.id,
+    ]
+
+    descending = await api.client.get("/api/v1/matches", params={"order": "desc"})
+    assert descending.status_code == 200
+    assert [item["id"] for item in descending.json()["items"]] == [
+        world.postponed.id,
+        world.scheduled.id,
+        world.finished.id,
+        undated.id,
+    ]
+
+    default_order = await api.client.get("/api/v1/matches")
+    assert [item["id"] for item in default_order.json()["items"]] == [
+        world.finished.id,
+        world.scheduled.id,
+        world.postponed.id,
+        undated.id,
+    ]
+
+    invalid = await api.client.get("/api/v1/matches", params={"order": "sideways"})
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"]["code"] == "VALIDATION_ERROR"
+

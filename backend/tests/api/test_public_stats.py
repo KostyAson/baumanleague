@@ -48,7 +48,9 @@ async def test_stats_leaders_by_tournament(api: Api) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert body == [
+    # Формат Page (задача 4.3): total — игроки с ненулевым показателем
+    assert (body["total"], body["limit"], body["offset"]) == (1, 20, 0)
+    assert body["items"] == [
         {
             "place": 1,
             "player": {
@@ -70,12 +72,12 @@ async def test_stats_leaders_by_season_and_metric(api: Api) -> None:
     response = await api.client.get(
         "/api/v1/stats/leaders", params={"metric": "goals", "season": season.id}
     )
-    assert [item["player"]["id"] for item in response.json()] == [scorer.id]
+    assert [item["player"]["id"] for item in response.json()["items"]] == [scorer.id]
 
     response = await api.client.get(
         "/api/v1/stats/leaders", params={"metric": "assists", "season": season.id}
     )
-    assert [item["player"]["id"] for item in response.json()] == [assister.id]
+    assert [item["player"]["id"] for item in response.json()["items"]] == [assister.id]
 
 
 async def test_stats_leaders_pagination(api: Api) -> None:
@@ -106,8 +108,10 @@ async def test_stats_leaders_pagination(api: Api) -> None:
     )
 
     body = response.json()
-    assert len(body) == 1
-    assert body[0]["place"] == 2 and body[0]["player"]["id"] == second.id
+    # total — весь рейтинг (два игрока с голами), хотя на странице один
+    assert (body["total"], body["limit"], body["offset"]) == (2, 1, 1)
+    assert len(body["items"]) == 1
+    assert body["items"][0]["place"] == 2 and body["items"][0]["player"]["id"] == second.id
 
 
 async def test_stats_leaders_empty(api: Api) -> None:
@@ -118,7 +122,7 @@ async def test_stats_leaders_empty(api: Api) -> None:
     )
 
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"items": [], "total": 0, "limit": 20, "offset": 0}
 
 
 async def test_stats_leaders_unknown_metric(api: Api) -> None:

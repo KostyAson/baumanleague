@@ -44,6 +44,16 @@ DEFAULT_LIMIT = 20
 MATCH_PAGE_LIMIT = 20
 
 
+class MatchOrder(StrEnum):
+    """Порядок сортировки расписания и результатов по дате матча (задача 4.4).
+
+    `asc` — от старых к новым (по умолчанию), `desc` — от новых к старым.
+    """
+
+    ASC = "asc"
+    DESC = "desc"
+
+
 @dataclass(frozen=True)
 class SquadEntry:
     """Игрок заявки команды: членство и сам игрок."""
@@ -255,12 +265,14 @@ async def list_matches(
     protocol_status: ProtocolStatus | None = None,
     referee_id: int | None = None,
     referee: str | None = None,
+    order: MatchOrder = MatchOrder.ASC,
     limit: int = MATCH_PAGE_LIMIT,
     offset: int = 0,
 ) -> tuple[list[Match], int]:
     """Расписание и результаты с фильтрами (ТЗ, 3.7, 5 п. 4): список и общее число записей.
 
-    Сортировка по дате матча (без даты — в конце), затем по id. Фильтр по датам считается по дате
+    Сортировка по дате матча (без даты — в конце), затем по id; направление задаёт `order`
+    (по умолчанию от старых к новым, задача 4.4). Фильтр по датам считается по дате
     `scheduled_at` в часовом поясе лиги; матчи без даты при фильтре по датам не попадают.
     `protocol_status`, `referee_id` и `referee` (подстрока `referee_name`) — фильтры панели админа
     (задача 3.4).
@@ -283,9 +295,14 @@ async def list_matches(
         count_stmt = count_stmt.join(Tournament, Tournament.id == Match.tournament_id)
         conditions.append(Tournament.season_id == season_id)
 
-    order = (Match.scheduled_at.asc().nulls_last(), Match.id)
+    if order == MatchOrder.DESC:
+        order_by = (Match.scheduled_at.desc().nulls_last(), Match.id.desc())
+    else:
+        order_by = (Match.scheduled_at.asc().nulls_last(), Match.id)
     items = list(
-        await session.scalars(stmt.where(*conditions).order_by(*order).limit(limit).offset(offset))
+        await session.scalars(
+            stmt.where(*conditions).order_by(*order_by).limit(limit).offset(offset)
+        )
     )
     total = await session.scalar(count_stmt.where(*conditions))
     return items, total or 0
@@ -916,13 +933,14 @@ async def get_stats_leaders(
     tournament_id: int | None = None,
     limit: int = 20,
     offset: int = 0,
-) -> list[LeaderLine]:
+) -> tuple[list[LeaderLine], int]:
     """Рейтинг игроков по показателю с фильтрами (ТЗ, раздел 7, ``GET /stats/leaders``).
 
     Место считает `stats.get_leaders` (равные значения делят место, нули не попадают); команда
-    игрока — та, за которую он выходил на поле в этом турнире или сезоне.
+    игрока — та, за которую он выходил на поле в этом турнире или сезоне. Возвращает строки
+    страницы и общее число игроков с ненулевым показателем (`total` формата `Page`, задача 4.3).
     """
-    ranked = await get_leaders(
+    ranked, total = await get_leaders(
         session,
         metric,
         season_id=season_id,
@@ -943,7 +961,7 @@ async def get_stats_leaders(
         session, player_ids, tournament_id=tournament_id, season_id=season_id
     )
     teams = await load_teams(session, teams_of.values())
-    return [
+    lines = [
         LeaderLine(
             place,
             players[item.player_id],
@@ -953,6 +971,7 @@ async def get_stats_leaders(
         )
         for place, item in ranked
     ]
+    return lines, total
 
 
 

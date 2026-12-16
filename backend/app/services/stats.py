@@ -256,9 +256,14 @@ async def get_leaders(
     tournament_id: int | None = None,
     limit: int = 20,
     offset: int = 0,
-) -> list[tuple[int, PlayerStats]]:
-    """Рейтинг игроков по показателю (`GET /stats/leaders`)."""
+) -> tuple[list[tuple[int, PlayerStats]], int]:
+    """Рейтинг игроков по показателю (`GET /stats/leaders`): страница и всего игроков.
+
+    Возвращает места страницы и общее число строк рейтинга — игроков с ненулевым показателем
+    (нули в рейтинг не попадают, `rank_players`). `total` нужен формату `Page` (задача 4.3).
+    """
     if metric not in METRICS:
         raise AppError("UNKNOWN_METRIC", f"Неизвестный показатель. Доступны: {', '.join(METRICS)}")
     totals = fold(await compute_stats(session, season_id=season_id, tournament_id=tournament_id))
-    return rank_players(list(totals.values()), metric)[offset : offset + limit]
+    ranked = rank_players(list(totals.values()), metric)
+    return ranked[offset : offset + limit], len(ranked)

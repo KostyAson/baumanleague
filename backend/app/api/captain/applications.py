@@ -1,7 +1,8 @@
 """Панель капитана: заявки и входящие запросы на переход (ТЗ, 6.1–6.3, 6.8, 6.9, 10; задача 4.10).
 
 Доступ только для аккаунта команды (зависимость `CaptainTeam`). Команда подаёт заявки `new_player`,
-`return` и `transfer`, отменяет их, прикладывает документы и отвечает на входящие переходы.
+`return` и `transfer`, отменяет их, прикладывает документы, загружает фото нового игрока
+(`PUT /captain/applications/{id}/photo`, задача 4.2) и отвечает на входящие переходы.
 """
 
 from fastapi import APIRouter, File, Query, UploadFile, status
@@ -17,7 +18,7 @@ from app.schemas.application import (
     LegionnaireSlotOut,
     TransferDeclineRequest,
 )
-from app.schemas.common import ErrorResponse, Page
+from app.schemas.common import ErrorResponse, MediaFileOut, Page
 from app.schemas.player import PlayerSearchItem
 from app.schemas.season import PlayerRef, SeasonListItem, TeamRef
 from app.services import application_decisions, applications, files, legionnaires, queries
@@ -108,7 +109,10 @@ async def list_my_applications(
 async def submit_application(
     payload: ApplicationCreate, session: SessionDep, user: CurrentUser, team: CaptainTeam
 ) -> ApplicationListItem:
-    """Заявка `new_player`, `return` или `transfer` (ТЗ, 6.1–6.3; задача 4.10)."""
+    """Заявка `new_player`, `return` или `transfer` (ТЗ, 6.1–6.3; задача 4.10).
+
+    Фото нового игрока загружается отдельно — `PUT /captain/applications/{id}/photo` (задача 4.2).
+    """
     application = await applications.submit_application(
         session,
         team_id=team.id,
@@ -119,7 +123,6 @@ async def submit_application(
         first_name=payload.first_name,
         middle_name=payload.middle_name,
         birth_date=payload.birth_date,
-        photo_url=payload.photo_url,
         is_legionnaire=payload.is_legionnaire,
     )
     row = await applications.get_application_row(session, application.id)
@@ -137,14 +140,42 @@ async def submit_application(
 async def cancel_application(
     application_id: int, session: SessionDep, user: CurrentUser, team: CaptainTeam
 ) -> ApplicationListItem:
-    """Отмена, пока по заявке нет решения (ТЗ, 6.3)."""
+    """Отмена, пока по заявке нет решения (ТЗ, 6.3). Фото заявки удаляется (задача 4.2)."""
     application = await applications.cancel_application(
         session, application_id, team_id=team.id, actor_id=user.id
     )
+    photo_path = await files.remove_application_photo(session, application, actor_id=user.id)
     row = await applications.get_application_row(session, application.id)
     result = _to_list_item(row)
     await session.commit()
+    files.delete_media(photo_path)
     return result
+
+
+@router.put(
+    "/applications/{application_id}/photo",
+    response_model=MediaFileOut,
+    responses=_ERRORS,
+    summary="Загрузить фото нового игрока в заявке",
+)
+async def upload_photo(
+    application_id: int,
+    session: SessionDep,
+    user: CurrentUser,
+    team: CaptainTeam,
+    file: UploadFile = File(...),
+) -> MediaFileOut:
+    """Фото JPG/PNG/WebP до 5 МБ только для заявки `new_player`, пока она не рассмотрена (4.2).
+
+    Прежний файл удаляется после commit. Произвольный URL передать нельзя: фото задаётся файлом.
+    """
+    await _own_application(session, team, application_id)
+    stored = await files.set_application_photo(
+        session, application_id, file.file, actor_id=user.id
+    )
+    await session.commit()
+    files.delete_media(stored.old_path)
+    return MediaFileOut(url=stored.url)
 
 
 @router.post(

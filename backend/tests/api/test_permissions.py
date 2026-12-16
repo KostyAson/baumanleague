@@ -234,6 +234,9 @@ ENDPOINT_AUDIT_ACTIONS: dict[tuple[str, str], frozenset[str]] = {
     ("POST", "/admin/applications/{application_id}/cancel"): frozenset(
         {"application.cancel"}
     ),
+    ("PUT", "/admin/applications/{application_id}/photo"): frozenset(
+        {"application.set_photo"}
+    ),
     ("POST", "/admin/applications/{application_id}/approve"): frozenset(
         {"application.approve"}
     ),
@@ -309,6 +312,9 @@ ENDPOINT_AUDIT_ACTIONS: dict[tuple[str, str], frozenset[str]] = {
     ("POST", "/captain/applications"): frozenset({"application.submit"}),
     ("POST", "/captain/applications/{application_id}/cancel"): frozenset(
         {"application.cancel"}
+    ),
+    ("PUT", "/captain/applications/{application_id}/photo"): frozenset(
+        {"application.set_photo"}
     ),
     ("POST", "/captain/applications/{application_id}/documents"): frozenset(
         {"application.add_document"}

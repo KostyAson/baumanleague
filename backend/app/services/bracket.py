@@ -360,9 +360,15 @@ async def update_bracket_slot(
 def match_winner(match: Match) -> int | None:
     """Победитель матча: по счёту, при ничьей по пенальти, при техническом результате по нему.
 
+    Матч со статусом `cancelled`, в котором осталась одна команда, — проход «без игры»: дальше
+    идёт эта команда (задача 4.5), поэтому победитель кубка с финалом «без игры» определяется.
     `both_lose` и несыгранный матч (без счёта и без технического результата) — никто не проходит.
     """
     home, away = match.home_team_id, match.away_team_id
+    if match.status == MatchStatus.CANCELLED:
+        # Проход «без игры»: матч отменён, одна команда продвинута; две команды (отмена вручную)
+        # победителя не дают.
+        return home if away is None else away if home is None else None
     if home is None or away is None:
         return None
     match match.technical_result:

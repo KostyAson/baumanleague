@@ -381,19 +381,28 @@ async def _ensure_mvp_in_lineup(session: AsyncSession, match: Match) -> None:
 
 
 async def _check_penalties(session: AsyncSession, match: Match) -> None:
-    """В лиге пенальти не заполняются; в кубке и суперкубке при ничьей — обязательны и не ничейные."""
+    """В лиге пенальти не заполняются; в кубке и суперкубке — только при ничьей и не ничейные.
+
+    При не-ничьём счёте серия пенальти не имеет смысла и запрещена (`PENALTIES_NOT_ALLOWED`,
+    задача 4.7). При ничьей она обязательна и не может быть равной (`PENALTIES_REQUIRED`).
+    """
     tournament = await session.get(Tournament, match.tournament_id)
     if tournament is not None and tournament.type == TournamentType.LEAGUE:
         if match.home_penalties is not None or match.away_penalties is not None:
             raise AppError("PENALTIES_NOT_ALLOWED", "В лиге серия пенальти не заполняется")
         return
-    if match.home_score == match.away_score:
-        if match.home_penalties is None or match.away_penalties is None:
+    if match.home_score != match.away_score:
+        if match.home_penalties is not None or match.away_penalties is not None:
             raise AppError(
-                "PENALTIES_REQUIRED", "При ничьей нужно указать результат серии пенальти"
+                "PENALTIES_NOT_ALLOWED", "Серия пенальти заполняется только при ничьей"
             )
-        if match.home_penalties == match.away_penalties:
-            raise AppError("PENALTIES_REQUIRED", "Серия пенальти не может быть ничейной")
+        return
+    if match.home_penalties is None or match.away_penalties is None:
+        raise AppError(
+            "PENALTIES_REQUIRED", "При ничьей нужно указать результат серии пенальти"
+        )
+    if match.home_penalties == match.away_penalties:
+        raise AppError("PENALTIES_REQUIRED", "Серия пенальти не может быть ничейной")
 
 
 async def _ensure_events_in_lineups(

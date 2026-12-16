@@ -88,6 +88,11 @@ class MatchLineup(TimestampMixin, Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("match_id", "player_id", name="pk_match_lineup"),
+        # Номер на футболке в составе: тот же диапазон, что у squad_membership.shirt_number (4.6)
+        CheckConstraint(
+            "shirt_number IS NULL OR shirt_number BETWEEN 0 AND 999",
+            name="shirt_number_range",
+        ),
         # Один вратарь на команду в матче
         Index(
             "uq_match_lineup_one_goalkeeper",

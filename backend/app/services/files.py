@@ -22,9 +22,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errors import AppError, NotFoundError, PermissionDeniedError
+from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
 from app.models import ApplicationDocument, SquadApplication, Team, User
-from app.models.enums import ApplicationType, UserRole
+from app.models.enums import (
+    UNRESOLVED_APPLICATION_STATUSES,
+    ApplicationType,
+    UserRole,
+)
 from app.services.audit import log_action
 from app.services.players import get_player
 
@@ -205,10 +209,12 @@ async def set_player_photo(
 async def set_application_photo(
     session: AsyncSession, application_id: int, stream: BinaryIO, *, actor_id: int | None = None
 ) -> StoredFile:
-    """Фото нового игрока в заявке `new_player` (ТЗ, 6.1, 6.10).
+    """Фото нового игрока в заявке `new_player` (ТЗ, 6.1, 6.10; задача 4.2).
 
     Файл хранится как фото игрока (`media/players/...`): при проведении заявки он используется
-    для создаваемого игрока. Прежний файл возвращается для удаления после commit.
+    для создаваемого игрока. Фото есть только у заявки `new_player`, пока она не рассмотрена
+    (`NOT_A_NEW_PLAYER_APPLICATION` / `APPLICATION_ALREADY_DECIDED`). Прежний файл возвращается
+    для удаления после commit.
     """
     application = await session.get(SquadApplication, application_id)
     if application is None:
@@ -216,6 +222,10 @@ async def set_application_photo(
     if application.type != ApplicationType.NEW_PLAYER:
         raise AppError(
             "NOT_A_NEW_PLAYER_APPLICATION", "Фото нового игрока есть только у заявки new_player"
+        )
+    if application.status not in UNRESOLVED_APPLICATION_STATUSES:
+        raise ConflictError(
+            "APPLICATION_ALREADY_DECIDED", "Заявка уже рассмотрена: фото изменить нельзя"
         )
     old_path = media_relative_path(application.new_photo_url)
     relative_path = _save_image(stream, "players")
@@ -230,6 +240,30 @@ async def set_application_photo(
         {"url": application.new_photo_url},
     )
     return StoredFile(relative_path, application.new_photo_url, old_path)
+
+
+async def remove_application_photo(
+    session: AsyncSession, application: SquadApplication, *, actor_id: int | None = None
+) -> str | None:
+    """Снимает фото заявки при её отмене или отклонении (задача 4.2).
+
+    Возвращает путь прежнего файла (относительно MEDIA_DIR): файл удаляет вызывающий код после
+    успешного commit (`delete_media`), как при замене изображений. Если фото нет — `None`.
+    """
+    relative_path = media_relative_path(application.new_photo_url)
+    if relative_path is None:
+        return None
+    application.new_photo_url = None
+    await session.flush()
+    await log_action(
+        session,
+        actor_id,
+        "application.delete_photo",
+        "squad_application",
+        application.id,
+        {},
+    )
+    return relative_path
 
 
 # --- Документы заявок (ТЗ, 6.9) ---------------------------------------------------------------

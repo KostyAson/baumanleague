@@ -1,7 +1,8 @@
 """Публичные эндпоинты команд (ТЗ, раздел 5, п. 7, раздел 10).
 
 Список команд с поиском, профиль команды (логотип, общее фото, капитан, текущий дивизион,
-трофеи), заявка на сезон с номерами и матчи команды. Только чтение, без авторизации.
+трофеи), заявка на сезон с номерами, статистика команды в турнире и матчи команды. Только чтение,
+без авторизации.
 """
 
 from fastapi import APIRouter, Query
@@ -9,22 +10,35 @@ from fastapi import APIRouter, Query
 from app.api.deps import PaginationDep, SessionDep
 from app.api.public.matches import to_match_item
 from app.schemas.common import ErrorResponse, Page
-from app.schemas.season import DivisionRef, PlayerRef, SeasonListItem
+from app.schemas.season import (
+    DivisionRef,
+    PlayerRef,
+    SeasonListItem,
+    TeamRef,
+    TournamentRef,
+)
 from app.schemas.team import (
     SquadPlayer,
     TeamDetail,
     TeamListItem,
     TeamMatches,
+    TeamPlayerStatOut,
     TeamSquad,
+    TeamTournamentStatsOut,
     TrophyOut,
 )
+from app.schemas.tournament import StandingRowOut
 from app.services import history, queries
 from app.services.seasons import get_current_season, get_season
 from app.services.teams import get_team
+from app.services.tournaments import get_tournament
 
 router = APIRouter(prefix="/teams", tags=["teams"])
 
 _TEAM_NOT_FOUND = {404: {"model": ErrorResponse, "description": "Команда не найдена"}}
+_TEAM_OR_TOURNAMENT_NOT_FOUND = {
+    404: {"model": ErrorResponse, "description": "Команда или турнир не найдены"}
+}
 
 
 def _trophy_out(trophy: history.Trophy) -> TrophyOut:
@@ -98,6 +112,64 @@ async def get_team_squad(
             )
             for entry in entries
         ],
+    )
+
+
+@router.get(
+    "/{team_id}/tournaments/{tournament_id}/stats",
+    response_model=TeamTournamentStatsOut,
+    responses=_TEAM_OR_TOURNAMENT_NOT_FOUND,
+)
+async def get_team_tournament_stats(
+    team_id: int,
+    tournament_id: int,
+    session: SessionDep,
+    limit: int = Query(
+        default=5, ge=1, le=50, description="Сколько лучших игроков в каждой метрике"
+    ),
+) -> TeamTournamentStatsOut:
+    """Статистика команды в турнире (ТЗ, раздел 7): строка таблицы и лучшие бомбардиры и ассистенты.
+
+    Строка турнирной таблицы есть только у лиги; у кубка и суперкубка `standing = null`. Лидеры —
+    игроки команды с ненулевым показателем, не больше `limit` в каждой метрике (задача 4.1).
+    """
+    team = await get_team(session, team_id)
+    tournament = await get_tournament(session, tournament_id)
+    stats = await queries.get_team_tournament_stats(
+        session, team.id, tournament.id, leaders_limit=limit
+    )
+    team_ref = TeamRef.model_validate(team)
+    standing = (
+        StandingRowOut(
+            position=stats.standing.position,
+            team=team_ref,
+            played=stats.standing.played,
+            won=stats.standing.won,
+            drawn=stats.standing.drawn,
+            lost=stats.standing.lost,
+            goals_for=stats.standing.goals_for,
+            goals_against=stats.standing.goals_against,
+            goal_difference=stats.standing.goal_difference,
+            points=stats.standing.points,
+            form=stats.standing.form,
+        )
+        if stats.standing is not None
+        else None
+    )
+
+    def line(entry: queries.PlayerStatLine, metric: str) -> TeamPlayerStatOut:
+        return TeamPlayerStatOut(
+            player=PlayerRef.model_validate(entry.player),
+            value=getattr(entry.stats, metric),
+            games=entry.stats.games,
+        )
+
+    return TeamTournamentStatsOut(
+        team=team_ref,
+        tournament=TournamentRef.model_validate(tournament),
+        standing=standing,
+        top_scorers=[line(entry, "goals") for entry in stats.top_scorers],
+        top_assists=[line(entry, "assists") for entry in stats.top_assists],
     )
 
 

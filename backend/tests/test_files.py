@@ -8,7 +8,7 @@ from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errors import AppError, NotFoundError, PermissionDeniedError
+from app.core.errors import AppError, ConflictError, NotFoundError, PermissionDeniedError
 from app.models import SquadApplication
 from app.models.enums import ApplicationStatus, ApplicationType, UserRole
 from app.services import files
@@ -155,6 +155,47 @@ async def test_set_application_photo_only_for_new_player(
         )
     assert exc.value.code == "NOT_A_NEW_PLAYER_APPLICATION"
 
+
+async def test_set_application_photo_rejected_after_decision(
+    session: AsyncSession, storage: tuple[Path, Path]
+) -> None:
+    """Фото заявки меняется, только пока заявка не рассмотрена (задача 4.2)."""
+    season = await make_season(session)
+    team = await make_team(session)
+    application = await make_new_player_application(session, team, season)
+    application.status = ApplicationStatus.REJECTED
+    await session.flush()
+
+    with pytest.raises(ConflictError) as exc:
+        await files.set_application_photo(
+            session, application.id, io.BytesIO(image_bytes("PNG"))
+        )
+    assert exc.value.code == "APPLICATION_ALREADY_DECIDED"
+
+
+async def test_remove_application_photo(
+    session: AsyncSession, storage: tuple[Path, Path]
+) -> None:
+    """Снятие фото при отмене или отклонении: путь возвращается для удаления после commit (4.2)."""
+    media, _ = storage
+    season = await make_season(session)
+    team = await make_team(session)
+    application = await make_new_player_application(session, team, season)
+    stored = await files.set_application_photo(
+        session, application.id, io.BytesIO(image_bytes("PNG"))
+    )
+    assert (media / stored.relative_path).is_file()
+
+    relative_path = await files.remove_application_photo(session, application)
+
+    assert relative_path == stored.relative_path
+    assert application.new_photo_url is None
+    # файл ещё на месте: его удаляет вызывающий код после успешного commit
+    assert (media / stored.relative_path).is_file()
+    files.delete_media(relative_path)
+    assert not (media / stored.relative_path).exists()
+    # без фото повторный вызов ничего не возвращает
+    assert await files.remove_application_photo(session, application) is None
 
 
 async def test_add_pdf_document(

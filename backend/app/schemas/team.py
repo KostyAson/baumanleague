@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict
 
 from app.models.enums import JoinedVia, LeftVia, TournamentType
 from app.schemas.match import MatchListItem
-from app.schemas.season import DivisionRef, PlayerRef, SeasonListItem
+from app.schemas.season import DivisionRef, PlayerRef, SeasonListItem, TeamRef, TournamentRef
+from app.schemas.tournament import StandingRowOut
 
 
 class TeamListItem(BaseModel):
@@ -75,6 +76,28 @@ class TeamMatches(BaseModel):
 
     recent: list[MatchListItem]
     upcoming: list[MatchListItem]
+
+
+class TeamPlayerStatOut(BaseModel):
+    """Игрок команды в списке лучших турнира (ТЗ, 7): игрок, значение показателя и число игр."""
+
+    player: PlayerRef
+    value: int
+    games: int
+
+
+class TeamTournamentStatsOut(BaseModel):
+    """Статистика команды в турнире (ТЗ, раздел 7, задача 4.1).
+
+    Строка турнирной таблицы есть только у лиги: у кубка и суперкубка `standing = None`.
+    `top_scorers` и `top_assists` — лучшие бомбардиры и ассистенты команды (только ненулевые).
+    """
+
+    team: TeamRef
+    tournament: TournamentRef
+    standing: StandingRowOut | None = None
+    top_scorers: list[TeamPlayerStatOut]
+    top_assists: list[TeamPlayerStatOut]
 
 
 # --- Схемы панели админа (ТЗ, 4.1, 4.2, 6.10, 10; задача 4.4) --------------------------------

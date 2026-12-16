@@ -118,6 +118,24 @@ def test_match_winner_technical_and_unknown() -> None:
     assert match_winner(Match(tournament_id=1, round=1)) is None
 
 
+def test_match_winner_of_walkover_returns_the_single_team() -> None:
+    """Матч «без игры» (`cancelled` с одной командой) проходит эта команда (задача 4.5)."""
+    assert (
+        match_winner(sample_match(status=MatchStatus.CANCELLED, away_team_id=None)) == 10
+    )
+    assert (
+        match_winner(sample_match(status=MatchStatus.CANCELLED, home_team_id=None)) == 20
+    )
+    # отменённый матч с двумя командами и пустой отменённый матч победителя не дают
+    assert match_winner(sample_match(status=MatchStatus.CANCELLED)) is None
+    assert (
+        match_winner(
+            sample_match(status=MatchStatus.CANCELLED, home_team_id=None, away_team_id=None)
+        )
+        is None
+    )
+
+
 # --- Продвижение по сетке ---------------------------------------------------------------------
 
 

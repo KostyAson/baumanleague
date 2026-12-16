@@ -1,14 +1,14 @@
 """Панель админа: заявки на игроков (ТЗ, разделы 6.1–6.3, 6.9, 10; задача 4.6).
 
 Доступ только для роли `admin`. Список и страница заявки с возможными дублями и документами,
-подтверждение и отклонение с причиной, скачивание документов заявки.
+подтверждение и отклонение с причиной, загрузка фото нового игрока, скачивание документов заявки.
 
 Подача и отмена заявки админом, согласие и отказ за прежнюю команду
 (`POST /admin/applications`, `/cancel`, `/consent`, `/decline`) — задачи 3.10, 3.11 плана
-исправлений.
+исправлений. Загрузка фото нового игрока (`PUT /admin/applications/{id}/photo`) — задача 4.2.
 """
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, File, Query, UploadFile, status
 from fastapi.responses import FileResponse
 
 from app.api.deps import AdminUser, PaginationDep, SessionDep
@@ -22,7 +22,7 @@ from app.schemas.application import (
     ApplicationListItem,
     ApplicationRejectRequest,
 )
-from app.schemas.common import ErrorResponse, Page
+from app.schemas.common import ErrorResponse, MediaFileOut, Page
 from app.schemas.player import PlayerAdminOut
 from app.schemas.season import PlayerRef, SeasonListItem, TeamRef
 from app.services import application_decisions, applications, files, players
@@ -128,7 +128,10 @@ async def list_applications(
 async def submit_application(
     payload: AdminApplicationCreate, session: SessionDep, admin: AdminUser
 ) -> ApplicationListItem:
-    """Заявка за команду от имени админа (задача 3.10): окно не проверяется, автор — админ."""
+    """Заявка за команду от имени админа (задача 3.10): окно не проверяется, автор — админ.
+
+    Фото нового игрока загружается отдельно — `PUT /admin/applications/{id}/photo` (задача 4.2).
+    """
     application = await applications.submit_application(
         session,
         team_id=payload.team_id,
@@ -139,7 +142,6 @@ async def submit_application(
         first_name=payload.first_name,
         middle_name=payload.middle_name,
         birth_date=payload.birth_date,
-        photo_url=payload.photo_url,
         is_legionnaire=payload.is_legionnaire,
         check_window=False,
     )
@@ -158,14 +160,40 @@ async def submit_application(
 async def cancel_application(
     application_id: int, session: SessionDep, admin: AdminUser
 ) -> ApplicationListItem:
-    """Отмена заявки админом, пока нет решения (задача 3.10)."""
+    """Отмена заявки админом, пока нет решения (задача 3.10). Фото заявки удаляется (4.2)."""
     application = await applications.cancel_application(
         session, application_id, team_id=None, actor_id=admin.id
     )
+    photo_path = await files.remove_application_photo(session, application, actor_id=admin.id)
     row = await applications.get_application_row(session, application.id)
     result = _to_list_item(row)
     await session.commit()
+    files.delete_media(photo_path)
     return result
+
+
+@router.put(
+    "/{application_id}/photo",
+    response_model=MediaFileOut,
+    responses=_ERRORS,
+    summary="Загрузить фото нового игрока в заявке",
+)
+async def upload_photo(
+    application_id: int,
+    session: SessionDep,
+    admin: AdminUser,
+    file: UploadFile = File(...),
+) -> MediaFileOut:
+    """Фото JPG/PNG/WebP до 5 МБ только для заявки `new_player`, пока она не рассмотрена (4.2).
+
+    Прежний файл удаляется после commit. Произвольный URL передать нельзя: фото задаётся файлом.
+    """
+    stored = await files.set_application_photo(
+        session, application_id, file.file, actor_id=admin.id
+    )
+    await session.commit()
+    files.delete_media(stored.old_path)
+    return MediaFileOut(url=stored.url)
 
 
 @router.post(
@@ -262,15 +290,17 @@ async def reject_application(
     session: SessionDep,
     admin: AdminUser,
 ) -> ApplicationDetail:
-    """Отклонение заявки админом с причиной (ТЗ, 6.3)."""
+    """Отклонение заявки админом с причиной (ТЗ, 6.3). Фото заявки удаляется (задача 4.2)."""
     reason = payload.reason.strip()
     if not reason:
         raise AppError("VALIDATION_ERROR", "Укажите причину отказа")
-    await application_decisions.reject_application(
+    application = await application_decisions.reject_application(
         session, application_id, actor_id=admin.id, reason=reason
     )
+    photo_path = await files.remove_application_photo(session, application, actor_id=admin.id)
     result = await _application_detail(session, application_id)
     await session.commit()
+    files.delete_media(photo_path)
     return result
 
 

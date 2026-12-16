@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +24,12 @@ from tests.factories import (
 )
 
 PASSWORD = "admin-secret-1"
+
+
+def _png_bytes() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 8), (10, 200, 10)).save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 @pytest.fixture
@@ -432,3 +439,42 @@ async def test_admin_consent_not_a_transfer(api: Api) -> None:
     assert consent.json()["detail"]["code"] == "NOT_A_TRANSFER"
     assert decline.status_code == 400
     assert decline.json()["detail"]["code"] == "NOT_A_TRANSFER"
+
+
+async def test_admin_uploads_application_photo_and_reject_removes_it(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Админ загружает фото заявки файлом; при отклонении файл удаляется (задача 4.2)."""
+    media, private = tmp_path / "media", tmp_path / "private"
+    monkeypatch.setattr(settings, "media_dir", media)
+    monkeypatch.setattr(settings, "private_dir", private)
+    header = await _admin(api)
+    season = await make_season(api.session)
+    team = await make_team(api.session)
+    application = await _new_player_application(api.session, season, team)
+
+    uploaded = await api.client.put(
+        f"/api/v1/admin/applications/{application.id}/photo",
+        headers={"Authorization": header},
+        files={"file": ("photo.png", io.BytesIO(_png_bytes()), "image/png")},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    url = uploaded.json()["url"]
+    assert url.startswith("/media/players/")
+    saved = media / url[len("/media/") :]
+    assert saved.is_file()
+
+    detail = await api.client.get(
+        f"/api/v1/admin/applications/{application.id}", headers={"Authorization": header}
+    )
+    assert detail.json()["new_photo_url"] == url
+
+    rejected = await api.client.post(
+        f"/api/v1/admin/applications/{application.id}/reject",
+        headers={"Authorization": header},
+        json={"reason": "Нет документов"},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["new_photo_url"] is None
+    assert not saved.exists()

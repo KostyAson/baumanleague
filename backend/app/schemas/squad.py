@@ -6,7 +6,7 @@
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import JoinedVia, LeftVia
 
@@ -40,9 +40,12 @@ class SquadUndoReleaseRequest(BaseModel):
 
 
 class ShirtNumberUpdate(BaseModel):
-    """Номер игрока в заявке команды. `None` очищает номер (ТЗ, раздел 5, п. 7)."""
+    """Номер игрока в заявке команды. `None` очищает номер (ТЗ, раздел 5, п. 7).
 
-    shirt_number: int | None = None
+    Диапазон 0..999 — как ограничение БД `squad_membership.shirt_number` (задача 4.6).
+    """
+
+    shirt_number: int | None = Field(default=None, ge=0, le=999)
 
 
 class MembershipOut(BaseModel):

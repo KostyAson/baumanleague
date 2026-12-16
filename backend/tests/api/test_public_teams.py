@@ -4,7 +4,8 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
-from app.models.enums import LeftVia, MatchStatus, TournamentStatus
+from app.models import MatchEvent, MatchLineup
+from app.models.enums import EventType, LeftVia, MatchStatus, TournamentStatus, TournamentType
 from tests.conftest import Api
 from tests.factories import (
     make_division,
@@ -196,4 +197,88 @@ async def test_team_matches_invalid_limit(api: Api) -> None:
     response = await api.client.get(f"/api/v1/teams/{team.id}/matches", params={"limit": 0})
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "VALIDATION_ERROR"
+
+
+async def test_team_tournament_stats(api: Api) -> None:
+    """Статистика команды в турнире: строка таблицы и бомбардиры с ассистентами (4.1)."""
+    session = api.session
+    season = await make_season(session, is_current=True)
+    division = await make_division(session, level=1)
+    home, away = await make_team(session), await make_team(session)
+    league = await make_tournament(session, season, division=division, teams=[home, away])
+    keeper = await make_player(session, last_name="Вратарь")
+    scorer = await make_player(session, last_name="Бомбардир")
+    assistant = await make_player(session, last_name="Ассистент")
+    rival = await make_player(session, last_name="Соперник")
+    match = await make_match(session, league, home, away, home_score=1, away_score=0)
+    session.add_all(
+        [
+            MatchLineup(
+                match_id=match.id, player_id=keeper.id, team_id=home.id, is_goalkeeper=True
+            ),
+            MatchLineup(match_id=match.id, player_id=scorer.id, team_id=home.id),
+            MatchLineup(match_id=match.id, player_id=assistant.id, team_id=home.id),
+            MatchLineup(
+                match_id=match.id, player_id=rival.id, team_id=away.id, is_goalkeeper=True
+            ),
+            MatchEvent(
+                match_id=match.id,
+                team_id=home.id,
+                type=EventType.GOAL,
+                player_id=scorer.id,
+                assist_player_id=assistant.id,
+            ),
+        ]
+    )
+    await session.flush()
+
+    response = await api.client.get(f"/api/v1/teams/{home.id}/tournaments/{league.id}/stats")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["team"]["id"] == home.id
+    assert body["tournament"] == {"id": league.id, "name": league.name, "type": "league"}
+    assert body["standing"]["position"] == 1
+    assert body["standing"]["team"]["id"] == home.id
+    assert (body["standing"]["points"], body["standing"]["goals_for"]) == (3, 1)
+    assert [item["player"]["id"] for item in body["top_scorers"]] == [scorer.id]
+    assert (body["top_scorers"][0]["value"], body["top_scorers"][0]["games"]) == (1, 1)
+    assert [item["player"]["id"] for item in body["top_assists"]] == [assistant.id]
+    assert body["top_assists"][0]["value"] == 1
+    # игрок чужой команды в лидеры команды не попадает
+    assert all(item["player"]["id"] != rival.id for item in body["top_scorers"])
+
+
+async def test_team_tournament_stats_without_standing(api: Api) -> None:
+    """У кубка строки таблицы нет: `standing = null`, лидеры пусты без сыгранных матчей (4.1)."""
+    session = api.session
+    season = await make_season(session, is_current=True)
+    home, away = await make_team(session), await make_team(session)
+    cup = await make_tournament(session, season, type=TournamentType.CUP, teams=[home, away])
+
+    response = await api.client.get(f"/api/v1/teams/{home.id}/tournaments/{cup.id}/stats")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["tournament"]["type"] == "cup"
+    assert body["standing"] is None
+    assert body["top_scorers"] == [] and body["top_assists"] == []
+
+
+async def test_team_tournament_stats_not_found(api: Api) -> None:
+    """Нет команды или турнира — 404 в едином формате (4.1)."""
+    session = api.session
+    season = await make_season(session)
+    team = await make_team(session)
+    league = await make_tournament(session, season)
+
+    missing_team = await api.client.get(f"/api/v1/teams/999999/tournaments/{league.id}/stats")
+    assert missing_team.status_code == 404
+    assert missing_team.json()["detail"]["code"] == "TEAM_NOT_FOUND"
+
+    missing_tournament = await api.client.get(
+        f"/api/v1/teams/{team.id}/tournaments/999999/stats"
+    )
+    assert missing_tournament.status_code == 404
+    assert missing_tournament.json()["detail"]["code"] == "TOURNAMENT_NOT_FOUND"
 
