@@ -30,3 +30,6 @@ dist/
 # IDE
 .vscode/
 .idea/
+
+#parse
+parse/

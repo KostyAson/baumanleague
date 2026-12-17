@@ -99,6 +99,7 @@ Season (сезон) ──< TransferWindow (трансферные окна)
             └──< Match (матч)
                    ├──< MatchLineup  (состав на матч, отметка вратаря)
                    ├──< MatchEvent   (голы, автоголы, карточки, ассистент, минута)
+                   ├──< MatchShootout (серия пенальти поигроково: кто бил, забил ли)
                    └──< MatchReferee (назначенные судьи → User)
 
 Team (команда) ──── captain_player_id ───> Player (капитан, может играть за другую команду)
@@ -294,7 +295,7 @@ transfer:  awaiting_consent ──прежняя команда согласна
 - разбивка по турнирам;
 - рейтинги лидеров (`get_leaders` и `rank_players`: равные значения делят место).
 
-Поправка из архива (задача 5.0): `set_stats_adjustment()` (идемпотентная запись — при повторном импорте обновляет) и `get_stats_adjustments()` читают таблицу `player_stats_adjustment`. Поправка прибавляется только к итогу за всё время (`fold` в `get_player_stats_report` для `total`, `get_leaders` при `season_id=None и tournament_id=None`); разбивки по сезонам и турнирам, лидеры турнира, статистика команды в турнире и награды считаются без неё. `mvp`, `clean_sheets` и `goalkeeper_games` поправка не затрагивает.
+Поправка из архива (задача 5.0): `services/archive_stats.py` — `set_stats_adjustment()` (идемпотентная запись — при повторном импорте обновляет), `get_stats_adjustments()` и `apply_adjustment(s)` читают/применяют таблицу `player_stats_adjustment` (модель `ArchivePlayerStat`). Поправка прибавляется только к итогу за всё время (`fold` в `get_player_stats_report` для `total`, `get_leaders` при `season_id=None и tournament_id=None`); разбивки по сезонам и турнирам, лидеры турнира, статистика команды в турнире и награды считаются без неё. `mvp`, `clean_sheets` и `goalkeeper_games` поправка не затрагивает.
 
 **`bracket.py` — математика сетки кубка и её хранение в БД.**
 Чистая часть (без БД):
@@ -397,7 +398,7 @@ POST /api/v1/captain/players/42/release   (Authorization: Bearer <access>)
 ## 8. Миграции (`migrations/`, `alembic.ini`)
 
 - Схема БД описывается в моделях, а Alembic генерирует по ним миграции.
-- Миграции: `…_initial_schema.py` (все таблицы, расширение `btree_gist`), `…_match_referee_name_and_schedule_indexes.py` (`match.referee_name` для архивных судей, индексы `match (tournament_id, round)` и `match_lineup (team_id, match_id)`), `…_pending_new_player_application_unique.py` (частичный уникальный индекс нерассмотренных заявок `new_player`, задача 2.4) и `…_match_lineup_shirt_number_range.py` (CHECK `match_lineup.shirt_number` 0..999, задача 4.6).
+- Миграции: `…_initial_schema.py` (все таблицы, расширение `btree_gist`), `…_match_referee_name_and_schedule_indexes.py` (`match.referee_name` для архивных судей, индексы `match (tournament_id, round)` и `match_lineup (team_id, match_id)`), `…_pending_new_player_application_unique.py` (частичный уникальный индекс нерассмотренных заявок `new_player`, задача 2.4), `…_match_lineup_shirt_number_range.py` (CHECK `match_lineup.shirt_number` 0..999, задача 4.6) и `…_match_shootout.py` (таблица `match_shootout` — серия пенальти поигроково; снята верхняя граница `match_event.minute` 60 и ослаблены уникальные ограничения турниров для импорта архива).
 - `env.py` берёт адрес БД из `settings`, а не из `alembic.ini`. Другую базу можно указать так: `alembic -x db_url=... upgrade head`.
 - Рабочий цикл при изменении модели:
   ```

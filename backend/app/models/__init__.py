@@ -2,8 +2,9 @@
 
 from app.core.db import Base
 from app.models.application import ApplicationDocument, SquadApplication
+from app.models.archive_stat import ArchivePlayerStat
 from app.models.award import AwardType, PlayerAward
-from app.models.match import Match, MatchEvent, MatchLineup, MatchReferee
+from app.models.match import Match, MatchEvent, MatchLineup, MatchReferee, MatchShootout
 from app.models.player import Player
 from app.models.season import Season, TransferWindow
 from app.models.squad import SquadMembership
@@ -14,6 +15,7 @@ from app.models.venue import Venue
 
 __all__ = [
     "ApplicationDocument",
+    "ArchivePlayerStat",
     "AuditLog",
     "AwardType",
     "Base",
@@ -22,6 +24,7 @@ __all__ = [
     "MatchEvent",
     "MatchLineup",
     "MatchReferee",
+    "MatchShootout",
     "Player",
     "PlayerAward",
     "Season",

@@ -240,9 +240,20 @@ async def get_leaders(
 
     Возвращает места страницы и общее число строк рейтинга — игроков с ненулевым показателем
     (нули в рейтинг не попадают, `rank_players`). `total` нужен формату `Page` (задача 4.3).
+
+    Для рейтинга «за всё время» (без фильтров по сезону и турниру) к итогам прибавляется
+    поправка статистики из архива (задача 5.0); при заданном сезоне или турнире — только
+    по протоколам.
     """
     if metric not in METRICS:
         raise AppError("UNKNOWN_METRIC", f"Неизвестный показатель. Доступны: {', '.join(METRICS)}")
     totals = fold(await compute_stats(session, season_id=season_id, tournament_id=tournament_id))
+    if season_id is None and tournament_id is None:
+        from app.services.archive_stats import apply_adjustments, get_stats_adjustments
+
+        adjustments = await get_stats_adjustments(session)
+        for player_id in adjustments:
+            totals.setdefault(player_id, PlayerStats(player_id))
+        apply_adjustments(totals, adjustments)
     ranked = rank_players(list(totals.values()), metric)
     return ranked[offset : offset + limit], len(ranked)

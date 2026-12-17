@@ -82,7 +82,8 @@ async def test_event_constraints(session: AsyncSession) -> None:
 
     session.add(event(type=EventType.GOAL, assist_player_id=p2.id, minute=60))
     await session.flush()
-    await expect_integrity_error(session, event(type=EventType.GOAL, minute=61))
+    # Верхняя граница минуты снята для архива (минуты 500+), нижняя — от 1
+    await expect_integrity_error(session, event(type=EventType.GOAL, minute=0))
     await expect_integrity_error(session, event(type=EventType.YELLOW, assist_player_id=p2.id))
     await expect_integrity_error(session, event(type=EventType.GOAL, assist_player_id=p1.id))
 

@@ -1,6 +1,15 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, PrimaryKeyConstraint, String, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    PrimaryKeyConstraint,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -118,7 +127,8 @@ class MatchEvent(TimestampMixin, Base):
     minute: Mapped[int | None]
 
     __table_args__ = (
-        CheckConstraint("minute IS NULL OR minute BETWEEN 1 AND 60", name="minute_range"),
+        # Минута — от 1 и выше: в архивных данных старого сайта встречаются «минуты» 500+
+        CheckConstraint("minute IS NULL OR minute >= 1", name="minute_range"),
         CheckConstraint(
             "assist_player_id IS NULL OR type IN ('goal', 'penalty_goal')",
             name="assist_only_for_goals",
@@ -126,4 +136,27 @@ class MatchEvent(TimestampMixin, Base):
         CheckConstraint(
             "assist_player_id IS NULL OR assist_player_id <> player_id", name="assist_not_scorer"
         ),
+    )
+
+
+class MatchShootout(TimestampMixin, Base):
+    """Серия послематчевых пенальти поигроково (кто бил и забил ли).
+
+    Агрегат серии хранится в `match.home_penalties` / `match.away_penalties`; эта таблица
+    расшифровывает серию по ударам. В статистику серии не входят (ТЗ, раздел 7).
+    """
+
+    __tablename__ = "match_shootout"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("match.id", ondelete="CASCADE"), index=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("team.id"))
+    player_id: Mapped[int] = mapped_column(ForeignKey("player.id"), index=True)
+    # Порядок удара в серии (1 — первый удар)
+    order: Mapped[int]
+    scored: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+    __table_args__ = (
+        # Один игрок бьёт один удар в серии матча
+        UniqueConstraint("match_id", "player_id", name="uq_match_shootout_match_player"),
     )

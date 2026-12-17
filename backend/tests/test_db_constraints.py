@@ -40,36 +40,31 @@ async def test_only_one_current_season(session: AsyncSession) -> None:
 
 
 async def test_one_league_per_division_and_season(session: AsyncSession) -> None:
+    # Ограничение снято для импорта архива: в старом сайте бывает несколько лиг на дивизион
+    # в сезоне (основная лига + стыковой турнир/дубль сезона).
     season = await make_season(session)
     division = await make_division(session)
     await make_tournament(session, season, division=division)
-    await expect_integrity_error(
-        session, Tournament(
-            season_id=season.id, type=TournamentType.LEAGUE, division_id=division.id, name="dup"
-        )
-    )
+    await make_tournament(session, season, division=division)
+    await session.flush()
 
 
 @pytest.mark.parametrize("kind", [TournamentType.CUP, TournamentType.SUPERCUP])
 async def test_one_cup_and_supercup_per_season(session: AsyncSession, kind: TournamentType) -> None:
+    # Ограничение снято для импорта архива (в сезоне бывает Кубок + Малый Кубок / стыки).
     season = await make_season(session)
     await make_tournament(session, season, type=kind)
-    await expect_integrity_error(
-        session, Tournament(season_id=season.id, type=kind, name="dup")
-    )
+    await make_tournament(session, season, type=kind)
+    await session.flush()
 
 
 async def test_league_requires_division_cup_forbids_it(session: AsyncSession) -> None:
+    # Ограничение снято для импорта архива: стыковые турниры имеют type=league без дивизиона.
     season = await make_season(session)
     division = await make_division(session)
-    await expect_integrity_error(
-        session, Tournament(season_id=season.id, type=TournamentType.LEAGUE, name="no division")
-    )
-    await expect_integrity_error(
-        session, Tournament(
-            season_id=season.id, type=TournamentType.CUP, name="cup", division_id=division.id
-        )
-    )
+    await make_tournament(session, season, type=TournamentType.LEAGUE)
+    await make_tournament(session, season, type=TournamentType.CUP, division=division)
+    await session.flush()
 
 
 async def test_match_teams_must_differ(session: AsyncSession) -> None:

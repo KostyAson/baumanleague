@@ -1,12 +1,9 @@
 from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
-    Index,
     PrimaryKeyConstraint,
     String,
-    UniqueConstraint,
     false,
-    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,22 +45,6 @@ class Tournament(TimestampMixin, Base):
     division: Mapped[Division | None] = relationship(lazy="raise")
 
     __table_args__ = (
-        # Одна лига на дивизион в сезоне (для кубков division_id = NULL, NULL-ы не конфликтуют)
-        UniqueConstraint("season_id", "division_id"),
-        # Один кубок и один суперкубок на сезон
-        Index(
-            "uq_tournament_one_cup_per_season",
-            "season_id",
-            unique=True,
-            postgresql_where=text("type = 'cup'"),
-        ),
-        Index(
-            "uq_tournament_one_supercup_per_season",
-            "season_id",
-            unique=True,
-            postgresql_where=text("type = 'supercup'"),
-        ),
-        CheckConstraint("(type = 'league') = (division_id IS NOT NULL)", name="league_has_division"),
         CheckConstraint("rounds_count >= 1", name="rounds_positive"),
     )
 

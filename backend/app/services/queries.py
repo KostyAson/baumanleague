@@ -567,6 +567,12 @@ async def get_player_stats_report(session: AsyncSession, player_id: int) -> Play
     """
     raw = await compute_stats(session, player_id=player_id)
     total = fold(raw).get(player_id, PlayerStats(player_id))
+    # поправка статистики из архива (задача 5.0) — только к итогу за всё время
+    from app.services.archive_stats import apply_adjustment, get_stats_adjustments
+
+    adjustment = (await get_stats_adjustments(session, [player_id])).get(player_id)
+    if adjustment is not None:
+        apply_adjustment(total, adjustment)
     tournament_ids = {tournament_id for (_, tournament_id) in raw}
     tournaments = (
         {
