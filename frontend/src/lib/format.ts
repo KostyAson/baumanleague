@@ -1,0 +1,198 @@
+import type { MatchListItem, TournamentType } from '../api/client';
+
+export interface MatchDateParts {
+  day: string;
+  month: string;
+  dateLabel: string;
+  timeLabel: string | null;
+  weekday: string;
+  fullLabel: string;
+  dateTime: string | null;
+}
+
+const MOSCOW_TIME_ZONE = 'Europe/Moscow';
+
+const dayMonthFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  day: 'numeric',
+  month: 'short',
+});
+
+const timeFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const weekdayFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  weekday: 'short',
+});
+
+const fullDateFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const dateOnlyDayMonthFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+});
+
+const dateOnlyYearFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'UTC',
+  year: 'numeric',
+});
+
+const EMPTY_DATE: MatchDateParts = {
+  day: '—',
+  month: '',
+  dateLabel: 'Дата не назначена',
+  timeLabel: null,
+  weekday: '',
+  fullLabel: 'Дата матча не назначена',
+  dateTime: null,
+};
+
+function partValue(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
+  return parts.find((part) => part.type === type)?.value ?? '';
+}
+
+export function getMatchDateParts(value?: string | null): MatchDateParts {
+  if (!value) return EMPTY_DATE;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return EMPTY_DATE;
+
+  const parts = dayMonthFormatter.formatToParts(date);
+  const day = partValue(parts, 'day');
+  const month = partValue(parts, 'month').replace('.', '');
+  const timeLabel = timeFormatter.format(date);
+  const weekday = weekdayFormatter.format(date).replace('.', '');
+  const dateLabel = month ? `${day} ${month}` : day;
+
+  return {
+    day,
+    month,
+    dateLabel,
+    timeLabel,
+    weekday,
+    fullLabel: fullDateFormatter.format(date),
+    dateTime: value,
+  };
+}
+
+function formatCompactDateOnly(value: string, includeYear: boolean): string {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+
+  const parts = dateOnlyDayMonthFormatter.formatToParts(date);
+  const day = partValue(parts, 'day');
+  const month = partValue(parts, 'month').replace('.', '');
+  const label = month ? `${day} ${month}` : day;
+
+  return includeYear ? `${label} ${dateOnlyYearFormatter.format(date)}` : label;
+}
+
+export function formatSeasonRange(startDate: string, endDate: string): string {
+  if (!startDate || !endDate) return '';
+  const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);
+  return `${formatCompactDateOnly(startDate, !sameYear)} — ${formatCompactDateOnly(endDate, true)}`;
+}
+
+/** Убирает суффикс сезона из названия турнира: «Кубок Специалистов | Осень 2026» → «Кубок Специалистов». */
+export function shortTournamentName(name: string): string {
+  const [head] = name.split('|');
+  const trimmed = (head ?? name).trim();
+  return trimmed || name;
+}
+
+export function roundLabel(type: TournamentType, round: number): string {
+  switch (type) {
+    case 'league':
+      return `${round}-й тур`;
+    case 'cup':
+      return `Раунд ${round}`;
+    case 'supercup':
+      return 'Суперкубок';
+    default:
+      return `Тур ${round}`;
+  }
+}
+
+export interface MatchOutcome {
+  homeWon: boolean;
+  awayWon: boolean;
+}
+
+export function getMatchOutcome(match: MatchListItem): MatchOutcome {
+  if (match.status !== 'finished') return { homeWon: false, awayWon: false };
+
+  if (match.technical_result === 'home_win') return { homeWon: true, awayWon: false };
+  if (match.technical_result === 'away_win') return { homeWon: false, awayWon: true };
+  if (match.technical_result === 'both_lose') return { homeWon: false, awayWon: false };
+
+  const homePenalties = match.home_penalties;
+  const awayPenalties = match.away_penalties;
+  if (homePenalties != null && awayPenalties != null && homePenalties !== awayPenalties) {
+    return {
+      homeWon: homePenalties > awayPenalties,
+      awayWon: awayPenalties > homePenalties,
+    };
+  }
+
+  const homeScore = match.home_score;
+  const awayScore = match.away_score;
+  if (homeScore == null || awayScore == null || homeScore === awayScore) {
+    return { homeWon: false, awayWon: false };
+  }
+  return { homeWon: homeScore > awayScore, awayWon: awayScore > homeScore };
+}
+
+export function technicalResultLabel(
+  value: NonNullable<MatchListItem['technical_result']>,
+): string {
+  switch (value) {
+    case 'home_win':
+      return 'Техническая победа хозяев';
+    case 'away_win':
+      return 'Техническая победа гостей';
+    case 'both_lose':
+      return 'Техническое поражение обеим командам';
+    default:
+      return 'Технический результат';
+  }
+}
+
+export function getTeamInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+
+  const meaningful = words.filter((word) => {
+    const upper = word.toLocaleUpperCase('ru');
+    return upper !== 'ФК' && upper !== 'FC';
+  });
+  const source = meaningful.length > 0 ? meaningful : words;
+
+  if (source.length > 1) {
+    return source
+      .slice(0, 2)
+      .map((word) => Array.from(word)[0] ?? '')
+      .join('')
+      .toLocaleUpperCase('ru');
+  }
+
+  return Array.from(source[0]).slice(0, 2).join('').toLocaleUpperCase('ru');
+}
+
+export function formatGoalDifference(value: number): string {
+  if (value > 0) return `+${value}`;
+  if (value < 0) return `−${Math.abs(value)}`;
+  return '0';
+}

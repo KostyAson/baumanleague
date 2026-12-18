@@ -1,0 +1,45 @@
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.section-header__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink-950);
+}
+
+.section-header__mark {
+  flex: none;
+  width: 4px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--red);
+}
+
+.section-header__link {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .section-header {
+    margin-bottom: 12px;
+  }
+
+  .section-header__title {
+    font-size: 18px;
+  }
+
+  .section-header__mark {
+    height: 17px;
+  }
+}

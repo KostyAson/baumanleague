@@ -1,0 +1,81 @@
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 44px 28px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.state-panel--compact {
+  padding: 30px 22px;
+}
+
+.state-panel__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+  border-radius: 16px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: var(--ink-600);
+}
+
+.state-panel--error .state-panel__icon {
+  background: var(--red-soft);
+  border-color: rgba(200, 16, 46, 0.16);
+  color: var(--red);
+}
+
+.state-panel__title {
+  max-width: 620px;
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink-950);
+}
+
+.state-panel--compact .state-panel__title {
+  font-size: 19px;
+}
+
+.state-panel__text {
+  max-width: 520px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-600);
+}
+
+.state-panel__text p {
+  margin: 0;
+}
+
+.state-panel__text p + p {
+  margin-top: 6px;
+}
+
+.state-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .state-panel {
+    padding: 32px 20px;
+  }
+
+  .state-panel__title {
+    font-size: 20px;
+  }
+}
