@@ -1,0 +1,111 @@
+.tournament-section {
+  min-width: 0;
+}
+
+.tournament-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tournament-panel__hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.status-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  font-size: 10.5px;
+  line-height: 1.2;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--ink-600);
+}
+
+.status-badge__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-badge--planned {
+  background: var(--blue-soft);
+  color: #1f54ae;
+}
+
+.status-badge--ongoing {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.status-badge--finished {
+  background: var(--surface-muted);
+  color: var(--ink-600);
+}
+
+.tournament-skeleton {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(100deg, #eae4d9 18%, #f8f5ef 38%, #eae4d9 58%);
+  background-size: 220% 100%;
+  animation: tournament-shimmer 1.3s ease-in-out infinite;
+}
+
+.tournament-skeleton--hero {
+  height: 172px;
+  border-radius: 26px;
+}
+
+.tournament-skeleton--panel {
+  height: 340px;
+  border-radius: 18px;
+}
+
+.tournament-skeleton--card {
+  height: 202px;
+  border-radius: 18px;
+}
+
+@keyframes tournament-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .tournament-panel {
+    gap: 10px;
+    padding: 14px 13px 12px;
+    border-radius: 16px;
+  }
+
+  .tournament-skeleton--hero {
+    height: 232px;
+    border-radius: 22px;
+  }
+
+  .tournament-skeleton--panel {
+    height: 280px;
+  }
+}

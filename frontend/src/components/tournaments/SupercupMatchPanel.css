@@ -1,0 +1,16 @@
+.supercup-panel {
+  gap: 12px;
+  padding: 16px;
+}
+
+.supercup-panel__match {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+@media (max-width: 600px) {
+  .supercup-panel {
+    padding: 12px;
+  }
+}

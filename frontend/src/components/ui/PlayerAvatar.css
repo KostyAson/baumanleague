@@ -1,0 +1,63 @@
+.player-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-600);
+}
+
+.player-avatar--xs {
+  width: 20px;
+  height: 20px;
+}
+
+.player-avatar--sm {
+  width: 26px;
+  height: 26px;
+}
+
+.player-avatar--md {
+  width: 34px;
+  height: 34px;
+}
+
+.player-avatar--lg {
+  width: 44px;
+  height: 44px;
+}
+
+.player-avatar--image {
+  padding: 0;
+  background: #fff;
+  border-color: rgba(14, 17, 22, 0.12);
+}
+
+.player-avatar--image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.player-avatar__initials {
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--ink-600);
+}
+
+.player-avatar--sm .player-avatar__initials {
+  font-size: 9.5px;
+}
+
+.player-avatar--md .player-avatar__initials {
+  font-size: 12px;
+}
+
+.player-avatar--lg .player-avatar__initials {
+  font-size: 15px;
+}

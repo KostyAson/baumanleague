@@ -131,6 +131,17 @@ export interface MatchOutcome {
   awayWon: boolean;
 }
 
+export interface MatchStatusBadge {
+  label: string;
+  tone: 'amber' | 'red';
+}
+
+export function getMatchStatusBadge(match: Pick<MatchListItem, 'status'>): MatchStatusBadge | null {
+  if (match.status === 'postponed') return { label: 'Перенесён', tone: 'amber' };
+  if (match.status === 'cancelled') return { label: 'Отменён', tone: 'red' };
+  return null;
+}
+
 export function getMatchOutcome(match: MatchListItem): MatchOutcome {
   if (match.status !== 'finished') return { homeWon: false, awayWon: false };
 
@@ -195,4 +206,30 @@ export function formatGoalDifference(value: number): string {
   if (value > 0) return `+${value}`;
   if (value < 0) return `−${Math.abs(value)}`;
   return '0';
+}
+
+interface PlayerNameParts {
+  last_name: string;
+  first_name: string;
+  middle_name?: string | null;
+}
+
+/** Полное ФИО игрока: «Иванов Иван Иванович». */
+export function formatPlayerName(player: PlayerNameParts): string {
+  return [player.last_name, player.first_name, player.middle_name].filter(Boolean).join(' ');
+}
+
+export function getPlayerInitials(lastName: string, firstName: string): string {
+  const last = Array.from(lastName.trim())[0] ?? '';
+  const first = Array.from(firstName.trim())[0] ?? '';
+  const initials = `${last}${first}`.toLocaleUpperCase('ru');
+  return initials || '?';
+}
+
+export function formatGamesCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} игра`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} игры`;
+  return `${count} игр`;
 }

@@ -1,0 +1,86 @@
+.tournaments-page__inner {
+  gap: 22px;
+}
+
+.tournaments-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.season-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding-bottom: 4px;
+}
+
+.season-summary__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  font-size: 10.5px;
+  line-height: 1.2;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.season-summary__badge::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.season-summary__range {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-500);
+}
+
+.tournaments-grid,
+.tournaments-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.tournaments-skeleton__select {
+  width: min(100%, 260px);
+  height: 64px;
+  border-radius: 12px;
+}
+
+@media (max-width: 600px) {
+  .tournaments-page__inner {
+    gap: 18px;
+  }
+
+  .tournaments-toolbar {
+    align-items: stretch;
+  }
+
+  .season-summary {
+    padding-bottom: 0;
+  }
+
+  .tournaments-grid,
+  .tournaments-skeleton {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .tournaments-skeleton__select {
+    width: 100%;
+    height: 60px;
+  }
+}

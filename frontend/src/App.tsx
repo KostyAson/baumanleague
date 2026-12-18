@@ -3,32 +3,16 @@ import { Layout } from './components/layout/Layout';
 import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { TournamentPage } from './pages/TournamentPage';
+import { TournamentsPage } from './pages/TournamentsPage';
 
 export function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
-        <Route
-          path="tournaments"
-          element={
-            <PlaceholderPage
-              eyebrow="Соревнования"
-              title="Турниры"
-              description="Лиги дивизионов, Кубок специалистов и Суперкубок: таблицы, сетки и лучшие игроки турниров."
-            />
-          }
-        />
-        <Route
-          path="tournaments/:id"
-          element={
-            <PlaceholderPage
-              eyebrow="Турнир"
-              title="Страница турнира"
-              description="Таблица, сетка плей-офф и лидеры турнира."
-            />
-          }
-        />
+        <Route path="tournaments" element={<TournamentsPage />} />
+        <Route path="tournaments/:id" element={<TournamentPage />} />
         <Route
           path="matches"
           element={

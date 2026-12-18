@@ -4,6 +4,7 @@ import type { TeamLogoMap } from '../../api/hooks';
 import {
   getMatchDateParts,
   getMatchOutcome,
+  getMatchStatusBadge,
   roundLabel,
   shortTournamentName,
   technicalResultLabel,
@@ -18,12 +19,6 @@ interface MatchCardProps {
   logos: TeamLogoMap;
 }
 
-function statusBadge(match: MatchListItem): { label: string; tone: 'amber' | 'red' } | null {
-  if (match.status === 'postponed') return { label: 'Перенесён', tone: 'amber' };
-  if (match.status === 'cancelled') return { label: 'Отменён', tone: 'red' };
-  return null;
-}
-
 function tournamentTagClass(type: MatchListItem['tournament']['type']): string {
   if (type === 'cup') return 'tag tag--cup';
   if (type === 'supercup') return 'tag tag--supercup';
@@ -33,7 +28,7 @@ function tournamentTagClass(type: MatchListItem['tournament']['type']): string {
 export function MatchCard({ match, variant, logos }: MatchCardProps) {
   const date = getMatchDateParts(match.scheduled_at);
   const outcome = getMatchOutcome(match);
-  const badge = statusBadge(match);
+  const badge = getMatchStatusBadge(match);
   const isFinished = match.status === 'finished';
   const { tournament } = match;
 

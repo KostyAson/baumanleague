@@ -53,6 +53,27 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </StrokeIcon>
+  );
+}
+
+export function TrophyIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M8 4h8v5.5a4 4 0 0 1-8 0V4Z" />
+      <path d="M8 6H5.4a2.4 2.4 0 0 0 2.4 3" />
+      <path d="M16 6h2.6a2.4 2.4 0 0 1-2.4 3" />
+      <path d="M12 13.5V17" />
+      <path d="M9.5 20h5" />
+      <path d="M10 17h4l.6 3H9.4l.6-3Z" />
+    </StrokeIcon>
+  );
+}
+
 export function MenuIcon(props: IconProps) {
   return (
     <StrokeIcon {...props}>
