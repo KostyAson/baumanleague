@@ -2,7 +2,9 @@ import { Route, Routes } from 'react-router-dom';
 import { Layout } from './components/layout/Layout';
 import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { ParticipantsPage } from './pages/ParticipantsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { StatisticsPage } from './pages/StatisticsPage';
 import { TournamentPage } from './pages/TournamentPage';
 import { TournamentsPage } from './pages/TournamentsPage';
 
@@ -44,25 +46,17 @@ export function App() {
           }
         />
         <Route
-          path="participants"
+          path="players/:id"
           element={
             <PlaceholderPage
-              eyebrow="Участники"
-              title="Команды и игроки"
-              description="Список команд и игроков — участников Бауманской футбольной лиги."
+              eyebrow="Профиль"
+              title="Игрок"
+              description="Статистика, последние матчи и история перемещений футболиста."
             />
           }
         />
-        <Route
-          path="statistics"
-          element={
-            <PlaceholderPage
-              eyebrow="Статистика"
-              title="Статистика игроков"
-              description="Бомбардиры, ассистенты и лидеры по «гол + пас» в турнирах сезона."
-            />
-          }
-        />
+        <Route path="participants" element={<ParticipantsPage />} />
+        <Route path="statistics" element={<StatisticsPage />} />
         <Route
           path="login"
           element={

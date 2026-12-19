@@ -100,6 +100,21 @@ function formatCompactDateOnly(value: string, includeYear: boolean): string {
   return includeYear ? `${label} ${dateOnlyYearFormatter.format(date)}` : label;
 }
 
+const longDateOnlyFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+/** Дата в формате «18 марта 2004» (например, дата рождения игрока). */
+export function formatDateLabel(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return longDateOnlyFormatter.format(date);
+}
+
 export function formatSeasonRange(startDate: string, endDate: string): string {
   if (!startDate || !endDate) return '';
   const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);

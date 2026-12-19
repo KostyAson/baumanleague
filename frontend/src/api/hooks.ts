@@ -1,19 +1,27 @@
 import { useMemo } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
+import { sortTeamsByName } from '../lib/filters';
 import {
   fetchHome,
   fetchPlayer,
+  fetchPlayersPage,
   fetchSeasonDetail,
   fetchSeasons,
+  fetchStatsTable,
+  fetchTeamSquad,
   fetchTeams,
   fetchTournamentBracket,
   fetchTournamentDetail,
   fetchTournamentLeaders,
   fetchTournamentMatches,
   fetchTournamentStandings,
-  type LeaderMetric,
   type PlayerDetail,
+  type LeaderMetric,
+  type SeasonListItem,
+  type SeasonTournament,
   type TeamListItem,
+  type TeamRef,
+  type PlayerRef,
 } from './client';
 
 export type TeamLogoMap = Map<number, string>;
@@ -55,6 +63,11 @@ export function useTeamsDirectory() {
     teams,
     logos,
     isReady: teamsQuery.isSuccess,
+    isPending: teamsQuery.isPending,
+    isError: teamsQuery.isError,
+    isFetching: teamsQuery.isFetching,
+    error: teamsQuery.error,
+    refetch: teamsQuery.refetch,
   };
 }
 
@@ -159,4 +172,174 @@ export function usePlayerPhotos(playerIds: number[]) {
     }
     return photos;
   }, [results]);
+}
+
+/** Полная таблица статистики игроков за сезон или турнир (собирается из рейтингов). */
+export function useStatsTableQuery(seasonId: number | null, tournamentId: number | null) {
+  return useQuery({
+    queryKey: ['stats', 'table', seasonId, tournamentId],
+    queryFn: () => fetchStatsTable(seasonId, tournamentId),
+    enabled: seasonId != null || tournamentId != null,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export interface PlayersListParams {
+  search: string;
+  freeAgent: boolean;
+  limit: number;
+  offset: number;
+  enabled?: boolean;
+}
+
+export function usePlayersQuery(params: PlayersListParams) {
+  return useQuery({
+    queryKey: ['players', 'list', params.search, params.freeAgent, params.limit, params.offset],
+    queryFn: () => fetchPlayersPage(params),
+    enabled: params.enabled ?? true,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * Сезон турнира по его id: нужен, когда на страницу пришли по ссылке `?tournament=<id>` без
+ * сезона (кнопки «Полная статистика» в турнире). Сезоны проверяются по порядку — обычно нужный
+ * оказывается первым, поэтому лишних запросов нет.
+ */
+export function useTournamentSeasonId(
+  tournamentId: number | null,
+  seasons: SeasonListItem[],
+): number | null {
+  const query = useQuery({
+    queryKey: ['tournament-season', tournamentId, seasons.map((season) => season.id).join(',')],
+    queryFn: async () => {
+      if (tournamentId == null) return null;
+      for (const season of seasons) {
+        const detail = await fetchSeasonDetail(season.id);
+        if (detail.tournaments.some((tournament) => tournament.id === tournamentId)) {
+          return season.id;
+        }
+      }
+      return null;
+    },
+    enabled: tournamentId != null && seasons.length > 0,
+    staleTime: 10 * 60_000,
+  });
+
+  return query.data ?? null;
+}
+
+export interface ParticipatingTeamsResult {
+  teams: TeamRef[];
+  isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
+}
+
+/**
+ * Команды-участницы сезона: объединение участников всех турниров сезона. Используется, когда
+ * сезон выбран, а конкретный турнир — нет.
+ */
+export function useSeasonParticipatingTeams(
+  seasonId: number | null,
+  tournaments: SeasonTournament[] | undefined,
+  enabled: boolean,
+): ParticipatingTeamsResult {
+  const list = enabled && seasonId != null ? (tournaments ?? []) : [];
+  const results = useQueries({
+    queries: list.map((tournament) => ({
+      queryKey: ['tournament', tournament.id],
+      queryFn: () => fetchTournamentDetail(tournament.id),
+      staleTime: 10 * 60_000,
+    })),
+  });
+
+  const teams = useMemo(() => {
+    const map = new Map<number, TeamRef>();
+    for (const result of results) {
+      for (const item of result.data?.teams ?? []) {
+        if (!map.has(item.team.id)) map.set(item.team.id, item.team);
+      }
+    }
+    return sortTeamsByName(Array.from(map.values()));
+  }, [results]);
+
+  return {
+    teams,
+    isLoading: list.length > 0 && results.some((result) => result.isPending),
+    isError: results.some((result) => result.isError),
+    refetch: () => {
+      void Promise.all(results.map((result) => result.refetch()));
+    },
+  };
+}
+
+export interface SeasonSquadPlayer {
+  player: PlayerRef;
+  photo_url: string | null;
+  birth_date: string | null;
+  shirt_number: number | null;
+}
+
+export interface SeasonSquadsResult {
+  players: SeasonSquadPlayer[];
+  isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
+}
+
+/**
+ * Игроки сезона (или турнира через его команды): объединение заявок команд на сезон
+ * (`GET /teams/{id}/squad?season=`). Нужно для фильтра списка игроков по сезону и турниру —
+ * публичный `/players` таких фильтров не поддерживает.
+ */
+export function useSeasonSquads(
+  seasonId: number | null,
+  teams: { id: number }[],
+  enabled: boolean,
+): SeasonSquadsResult {
+  const queries = useMemo(() => {
+    if (!enabled || seasonId == null) return [];
+    const activeSeasonId = seasonId;
+    return teams.map((team) => ({
+      queryKey: ['team-squad', team.id, activeSeasonId],
+      queryFn: () => fetchTeamSquad(team.id, activeSeasonId),
+      staleTime: 5 * 60_000,
+    }));
+  }, [enabled, seasonId, teams]);
+
+  const results = useQueries({ queries });
+
+  const players = useMemo(() => {
+    const map = new Map<number, SeasonSquadPlayer>();
+    for (const result of results) {
+      for (const entry of result.data?.players ?? []) {
+        if (map.has(entry.player.id)) continue;
+        map.set(entry.player.id, {
+          player: entry.player,
+          photo_url: entry.photo_url ?? null,
+          birth_date: entry.birth_date ?? null,
+          shirt_number: entry.shirt_number ?? null,
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      const lastDiff = a.player.last_name.localeCompare(b.player.last_name, 'ru');
+      if (lastDiff !== 0) return lastDiff;
+      const firstDiff = a.player.first_name.localeCompare(b.player.first_name, 'ru');
+      if (firstDiff !== 0) return firstDiff;
+      return a.player.id - b.player.id;
+    });
+  }, [results]);
+
+  return {
+    players,
+    isLoading: queries.length > 0 && results.some((result) => result.isPending),
+    isError: results.some((result) => result.isError),
+    refetch: () => {
+      void Promise.all(results.map((result) => result.refetch()));
+    },
+  };
 }

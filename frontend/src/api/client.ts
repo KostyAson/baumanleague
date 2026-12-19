@@ -19,8 +19,13 @@ export type TournamentBracket = components['schemas']['TournamentBracket'];
 export type BracketRound = components['schemas']['BracketRoundOut'];
 export type BracketMatch = components['schemas']['BracketMatchOut'];
 export type LeaderEntry = components['schemas']['LeaderEntry'];
+export type LeaderPage = components['schemas']['Page_LeaderEntry_'];
 export type PlayerRef = components['schemas']['PlayerRef'];
 export type PlayerDetail = components['schemas']['PlayerDetail'];
+export type PlayerListItem = components['schemas']['PlayerListItem'];
+export type PlayerPage = components['schemas']['Page_PlayerListItem_'];
+export type TeamSquad = components['schemas']['TeamSquad'];
+export type SquadPlayer = components['schemas']['SquadPlayer'];
 
 export type LeaderMetric =
   | 'goals'
@@ -179,6 +184,204 @@ export async function fetchPlayer(playerId: number): Promise<PlayerDetail> {
   });
   if (error || !data) {
     throw new Error(errorMessage(error, 'Не удалось загрузить данные игрока'));
+  }
+  return data;
+}
+
+export interface StatsTableRow {
+  player: PlayerRef;
+  team: TeamRef | null;
+  games: number;
+  goals: number;
+  assists: number;
+  goal_contributions: number;
+  goals_per_game: number;
+  yellow_cards: number;
+  red_cards: number;
+  mvp: number;
+  clean_sheets: number;
+}
+
+/**
+ * Показатели, которые отдаёт `/stats/leaders`. «Гол + пас» не запрашиваем — он равен сумме
+ * голов и передач, а «голы за матч» считаем из голов и игр.
+ */
+const STATS_FETCH_METRICS = [
+  'games',
+  'goals',
+  'assists',
+  'mvp',
+  'clean_sheets',
+  'yellow_cards',
+  'red_cards',
+] as const;
+
+type StatsFetchMetric = (typeof STATS_FETCH_METRICS)[number];
+
+const LEADERS_PAGE_LIMIT = 100;
+const LEADERS_CONCURRENCY = 6;
+
+async function mapLimited<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function run() {
+    for (;;) {
+      const index = nextIndex;
+      nextIndex += 1;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => run());
+  await Promise.all(workers);
+  return results;
+}
+
+async function fetchLeaderPage(
+  metric: StatsFetchMetric,
+  seasonId: number | null,
+  tournamentId: number | null,
+  offset: number,
+): Promise<LeaderPage> {
+  const { data, error } = await api.GET('/api/v1/stats/leaders', {
+    params: {
+      query: {
+        metric,
+        season: seasonId ?? undefined,
+        tournament: tournamentId ?? undefined,
+        limit: LEADERS_PAGE_LIMIT,
+        offset,
+      },
+    },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить статистику игроков'));
+  }
+  return data;
+}
+
+/**
+ * Полная таблица статистики игроков за сезон или турнир.
+ *
+ * Публичное API отдаёт рейтинги по одному показателю (`/stats/leaders`), поэтому таблица
+ * собирается из рейтингов по всем показателям: строки объединяются по игроку, нулевые
+ * показатели остаются нулями. Запросы страниц рейтингов идут с ограниченной параллельностью.
+ */
+export async function fetchStatsTable(
+  seasonId: number | null,
+  tournamentId: number | null,
+): Promise<StatsTableRow[]> {
+  const firstPages = await mapLimited(
+    [...STATS_FETCH_METRICS],
+    STATS_FETCH_METRICS.length,
+    (metric) => fetchLeaderPage(metric, seasonId, tournamentId, 0),
+  );
+
+  const entriesByMetric = new Map<StatsFetchMetric, LeaderEntry[]>();
+  const tasks: { metric: StatsFetchMetric; offset: number }[] = [];
+
+  STATS_FETCH_METRICS.forEach((metric, index) => {
+    const page = firstPages[index];
+    entriesByMetric.set(metric, [...page.items]);
+    for (let offset = page.items.length; offset < page.total; offset += LEADERS_PAGE_LIMIT) {
+      tasks.push({ metric, offset });
+    }
+  });
+
+  const restPages = await mapLimited(tasks, LEADERS_CONCURRENCY, (task) =>
+    fetchLeaderPage(task.metric, seasonId, tournamentId, task.offset),
+  );
+
+  restPages.forEach((page, index) => {
+    const list = entriesByMetric.get(tasks[index].metric);
+    if (list) list.push(...page.items);
+  });
+
+  const rowsById = new Map<number, StatsTableRow>();
+
+  const ensureRow = (entry: LeaderEntry): StatsTableRow => {
+    const existing = rowsById.get(entry.player.id);
+    if (existing) {
+      if (!existing.team && entry.team) existing.team = entry.team;
+      if (entry.games > existing.games) existing.games = entry.games;
+      return existing;
+    }
+
+    const row: StatsTableRow = {
+      player: entry.player,
+      team: entry.team ?? null,
+      games: entry.games,
+      goals: 0,
+      assists: 0,
+      goal_contributions: 0,
+      goals_per_game: 0,
+      yellow_cards: 0,
+      red_cards: 0,
+      mvp: 0,
+      clean_sheets: 0,
+    };
+    rowsById.set(entry.player.id, row);
+    return row;
+  };
+
+  for (const metric of STATS_FETCH_METRICS) {
+    const entries = entriesByMetric.get(metric) ?? [];
+    for (const entry of entries) {
+      const row = ensureRow(entry);
+      if (metric === 'games') {
+        row.games = Math.max(row.games, entry.value);
+      } else {
+        row[metric] = entry.value;
+      }
+    }
+  }
+
+  const rows = Array.from(rowsById.values());
+  for (const row of rows) {
+    row.goal_contributions = row.goals + row.assists;
+    row.goals_per_game = row.games > 0 ? Math.round((row.goals / row.games) * 100) / 100 : 0;
+  }
+  return rows;
+}
+
+export interface PlayersQueryParams {
+  search?: string;
+  freeAgent?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export async function fetchPlayersPage(params: PlayersQueryParams = {}): Promise<PlayerPage> {
+  const search = params.search?.trim();
+  const { data, error } = await api.GET('/api/v1/players', {
+    params: {
+      query: {
+        search: search ? search : undefined,
+        free_agent: params.freeAgent ? true : undefined,
+        limit: params.limit ?? 30,
+        offset: params.offset ?? 0,
+      },
+    },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить список игроков'));
+  }
+  return data;
+}
+
+/** Заявка команды на сезон: используется для фильтра игроков по сезону и турниру. */
+export async function fetchTeamSquad(teamId: number, seasonId: number): Promise<TeamSquad> {
+  const { data, error } = await api.GET('/api/v1/teams/{team_id}/squad', {
+    params: { path: { team_id: teamId }, query: { season: seasonId } },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить заявку команды'));
   }
   return data;
 }
