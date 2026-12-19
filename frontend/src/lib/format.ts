@@ -39,6 +39,22 @@ const fullDateFormatter = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit',
 });
 
+const matchDateTimeFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const matchShortDateFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
 const matchDayKeyFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: MOSCOW_TIME_ZONE,
   year: 'numeric',
@@ -110,6 +126,22 @@ export function getMatchDateParts(value?: string | null): MatchDateParts {
   };
 }
 
+/** Дата и время матча без дня недели: «21 ноября 2026 г. в 20:00». */
+export function formatMatchDateTime(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return matchDateTimeFormatter.format(date);
+}
+
+/** Короткая дата матча с годом: «20 сент. 2020». */
+export function formatMatchShortDate(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return matchShortDateFormatter.format(date).replace(/\s*г\.$/, '');
+}
+
 export interface MatchDayInfo {
   /** Ключ дня по часовому поясу лиги (YYYY-MM-DD) или `undated`. */
   key: string;
@@ -117,7 +149,7 @@ export interface MatchDayInfo {
   label: string;
 }
 
-function capitalize(value: string): string {
+export function capitalize(value: string): string {
   if (!value) return value;
   return value.charAt(0).toLocaleUpperCase('ru') + value.slice(1);
 }
@@ -307,4 +339,13 @@ export function formatMatchesCount(count: number): string {
   if (mod10 === 1 && mod100 !== 11) return `${count} матч`;
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} матча`;
   return `${count} матчей`;
+}
+
+/** «1 встреча», «3 встречи», «14 встреч» — для статистики личных встреч команд. */
+export function formatMeetingsCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} встреча`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} встречи`;
+  return `${count} встреч`;
 }

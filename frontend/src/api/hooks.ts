@@ -5,6 +5,7 @@ import { sortSeasonTournaments } from '../lib/tournaments';
 import {
   fetchAllMatches,
   fetchHome,
+  fetchMatchDetail,
   fetchPlayer,
   fetchPlayerHistory,
   fetchPlayerMatches,
@@ -421,6 +422,18 @@ export function useMatchesQuery(params: MatchesListParams) {
     enabled: params.enabled ?? true,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+  });
+}
+
+/** Протокол матча: страница матча с составами, событиями, судьями и MVP. */
+export function useMatchDetailQuery(matchId: number | null) {
+  return useQuery({
+    queryKey: ['match', matchId],
+    queryFn: () => {
+      if (matchId == null) throw new Error('Матч не выбран');
+      return fetchMatchDetail(matchId);
+    },
+    enabled: matchId != null,
   });
 }
 

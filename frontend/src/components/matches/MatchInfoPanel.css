@@ -1,0 +1,146 @@
+.match-info {
+  gap: 10px;
+  padding: 15px 16px 13px;
+}
+
+.match-info__list {
+  margin: 0;
+}
+
+.match-info__row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.match-info__row:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.match-info__row:last-child {
+  padding-bottom: 2px;
+}
+
+.match-info__row dt {
+  padding-top: 1px;
+  font-size: 10px;
+  line-height: 1.4;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.match-info__row dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  color: var(--ink-800);
+}
+
+.match-info__tag {
+  max-width: 100%;
+}
+
+.match-info__muted {
+  font-style: italic;
+  font-weight: 600;
+  color: var(--ink-400);
+}
+
+.match-info__venue {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.match-info__venue > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ink-400);
+}
+
+.match-info__venue-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.match-info__venue-address {
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.match-info__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--surface-muted);
+  color: var(--ink-600);
+}
+
+.match-info__chip--scheduled {
+  background: var(--blue-soft);
+  color: #1f54ae;
+}
+
+.match-info__chip--finished {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.match-info__chip--postponed {
+  background: var(--amber-soft);
+  color: #8a5c12;
+}
+
+.match-info__chip--cancelled {
+  background: var(--red-soft);
+  color: var(--red-dark);
+}
+
+.match-info__chip--open {
+  background: var(--amber-soft);
+  color: #8a5c12;
+}
+
+.match-info__chip--closed {
+  background: var(--surface-muted);
+  color: var(--ink-600);
+}
+
+@media (max-width: 600px) {
+  .match-info {
+    padding: 13px 12px 11px;
+  }
+
+  .match-info__row {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 8px;
+    padding: 7px 0;
+  }
+
+  .match-info__row dt {
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
+  }
+
+  .match-info__row dd {
+    font-size: 12px;
+  }
+}

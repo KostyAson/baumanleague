@@ -49,6 +49,12 @@ export type AwardCategory = components['schemas']['AwardCategory'];
 export type MatchPage = components['schemas']['Page_MatchListItem_'];
 export type MatchStatus = components['schemas']['MatchStatus'];
 export type MatchOrder = components['schemas']['MatchOrder'];
+export type MatchDetail = components['schemas']['MatchDetail'];
+export type MatchTeamLineup = components['schemas']['MatchTeamLineup'];
+export type MatchLineupPlayer = components['schemas']['MatchLineupPlayer'];
+export type MatchEvent = components['schemas']['MatchEventOut'];
+export type MatchEventType = components['schemas']['EventType'];
+export type MatchProtocolStatus = components['schemas']['ProtocolStatus'];
 
 export type LeaderMetric =
   | 'goals'
@@ -249,6 +255,17 @@ export async function fetchAllMatches(
   }
 
   return items;
+}
+
+/** Протокол матча: команды, счёт, составы, события, судьи и MVP (`GET /matches/{id}`). */
+export async function fetchMatchDetail(matchId: number): Promise<MatchDetail> {
+  const { data, error } = await api.GET('/api/v1/matches/{match_id}', {
+    params: { path: { match_id: matchId } },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить протокол матча'));
+  }
+  return data;
 }
 
 export async function fetchPlayer(playerId: number): Promise<PlayerDetail> {
