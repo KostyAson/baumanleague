@@ -3,6 +3,7 @@ import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { sortTeamsByName } from '../lib/filters';
 import { sortSeasonTournaments } from '../lib/tournaments';
 import {
+  fetchAllMatches,
   fetchHome,
   fetchPlayer,
   fetchPlayerHistory,
@@ -22,6 +23,7 @@ import {
   fetchTournamentLeaders,
   fetchTournamentMatches,
   fetchTournamentStandings,
+  type MatchesQueryParams,
   type PlayerDetail,
   type LeaderMetric,
   type SeasonListItem,
@@ -389,6 +391,36 @@ export function useTeamMatchesQuery(teamId: number | null, limit = 5) {
       return fetchTeamMatches(teamId, limit);
     },
     enabled: teamId != null,
+  });
+}
+
+export interface MatchesListParams extends Omit<MatchesQueryParams, 'limit' | 'offset'> {
+  enabled?: boolean;
+}
+
+/** Расписание и результаты матчей: сразу все матчи по фильтрам (без пагинации). */
+export function useMatchesQuery(params: MatchesListParams) {
+  return useQuery({
+    queryKey: [
+      'matches',
+      'list',
+      params.season ?? null,
+      params.tournament ?? null,
+      params.team ?? null,
+      params.status ?? null,
+      params.order ?? 'asc',
+    ],
+    queryFn: () =>
+      fetchAllMatches({
+        season: params.season,
+        tournament: params.tournament,
+        team: params.team,
+        status: params.status,
+        order: params.order,
+      }),
+    enabled: params.enabled ?? true,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
   });
 }
 

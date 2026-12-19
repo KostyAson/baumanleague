@@ -47,6 +47,8 @@ export type SeasonAward = components['schemas']['SeasonAward'] & {
 };
 export type AwardCategory = components['schemas']['AwardCategory'];
 export type MatchPage = components['schemas']['Page_MatchListItem_'];
+export type MatchStatus = components['schemas']['MatchStatus'];
+export type MatchOrder = components['schemas']['MatchOrder'];
 
 export type LeaderMetric =
   | 'goals'
@@ -194,6 +196,56 @@ export async function fetchTournamentMatches(tournamentId: number): Promise<Matc
     items.push(...data.items);
     offset += data.items.length;
     if (data.items.length === 0 || offset >= data.total) break;
+  }
+
+  return items;
+}
+
+export interface MatchesQueryParams {
+  season?: number | null;
+  tournament?: number | null;
+  team?: number | null;
+  status?: MatchStatus | null;
+  order?: MatchOrder;
+  limit?: number;
+  offset?: number;
+}
+
+/** Расписание и результаты матчей с фильтрами (`GET /matches`). */
+export async function fetchMatchesPage(params: MatchesQueryParams = {}): Promise<MatchPage> {
+  const { data, error } = await api.GET('/api/v1/matches', {
+    params: {
+      query: {
+        season: params.season ?? undefined,
+        tournament: params.tournament ?? undefined,
+        team: params.team ?? undefined,
+        status: params.status ?? undefined,
+        order: params.order ?? 'asc',
+        limit: params.limit ?? 20,
+        offset: params.offset ?? 0,
+      },
+    },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить расписание матчей'));
+  }
+  return data;
+}
+
+const MATCHES_PAGE_LIMIT = 100;
+
+/** Все матчи по фильтрам: API отдаёт не больше 100 за запрос, поэтому страницы выгружаются подряд. */
+export async function fetchAllMatches(
+  params: Omit<MatchesQueryParams, 'limit' | 'offset'> = {},
+): Promise<MatchListItem[]> {
+  let offset = 0;
+  const items: MatchListItem[] = [];
+
+  for (;;) {
+    const page = await fetchMatchesPage({ ...params, limit: MATCHES_PAGE_LIMIT, offset });
+    items.push(...page.items);
+    offset += page.items.length;
+    if (page.items.length === 0 || offset >= page.total) break;
   }
 
   return items;

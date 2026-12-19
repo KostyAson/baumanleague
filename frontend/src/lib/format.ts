@@ -39,6 +39,28 @@ const fullDateFormatter = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit',
 });
 
+const matchDayKeyFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: MOSCOW_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const matchDayWeekdayFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  weekday: 'long',
+});
+
+const matchDayDateFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: MOSCOW_TIME_ZONE,
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+const UNDATED_DAY_KEY = 'undated';
+const UNDATED_DAY_LABEL = 'Дата не назначена';
+
 const dateOnlyDayMonthFormatter = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'UTC',
   day: 'numeric',
@@ -88,6 +110,30 @@ export function getMatchDateParts(value?: string | null): MatchDateParts {
   };
 }
 
+export interface MatchDayInfo {
+  /** Ключ дня по часовому поясу лиги (YYYY-MM-DD) или `undated`. */
+  key: string;
+  /** Подпись для заголовка блока: «Воскресенье, 20 сентября 2026». */
+  label: string;
+}
+
+function capitalize(value: string): string {
+  if (!value) return value;
+  return value.charAt(0).toLocaleUpperCase('ru') + value.slice(1);
+}
+
+/** День матча по часовому поясу лиги — для группировки расписания по датам. */
+export function getMatchDayInfo(value?: string | null): MatchDayInfo {
+  if (!value) return { key: UNDATED_DAY_KEY, label: UNDATED_DAY_LABEL };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { key: UNDATED_DAY_KEY, label: UNDATED_DAY_LABEL };
+
+  const key = matchDayKeyFormatter.format(date);
+  const weekday = capitalize(matchDayWeekdayFormatter.format(date));
+  const dateLabel = matchDayDateFormatter.format(date).replace(/\s*г\.$/, '');
+  return { key, label: `${weekday}, ${dateLabel}` };
+}
+
 function formatCompactDateOnly(value: string, includeYear: boolean): string {
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return value;
@@ -133,6 +179,12 @@ export function roundLabel(type: TournamentType, round: number): string {
     case 'league':
       return `${round}-й тур`;
     case 'cup':
+      // В архивных данных стадии кубка закодированы числами 95–99 (см. парсер календаря).
+      if (round === 99) return 'Финал';
+      if (round === 98) return '1/2 финала';
+      if (round === 97) return '1/4 финала';
+      if (round === 96) return 'Стыковые матчи';
+      if (round === 95) return 'Матчи за места';
       return `Раунд ${round}`;
     case 'supercup':
       return 'Суперкубок';
@@ -247,4 +299,12 @@ export function formatGamesCount(count: number): string {
   if (mod10 === 1 && mod100 !== 11) return `${count} игра`;
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} игры`;
   return `${count} игр`;
+}
+
+export function formatMatchesCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} матч`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} матча`;
+  return `${count} матчей`;
 }

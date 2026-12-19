@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { Layout } from './components/layout/Layout';
 import { HomePage } from './pages/HomePage';
+import { MatchesPage } from './pages/MatchesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ParticipantsPage } from './pages/ParticipantsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
@@ -17,16 +18,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="tournaments" element={<TournamentsPage />} />
         <Route path="tournaments/:id" element={<TournamentPage />} />
-        <Route
-          path="matches"
-          element={
-            <PlaceholderPage
-              eyebrow="Календарь"
-              title="Матчи"
-              description="Расписание ближайших игр и результаты всех сыгранных матчей сезона."
-            />
-          }
-        />
+        <Route path="matches" element={<MatchesPage />} />
         <Route
           path="matches/:id"
           element={
