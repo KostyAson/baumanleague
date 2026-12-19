@@ -83,7 +83,7 @@ export function HomeHero({ season, loading, failed, stats }: HomeHeroProps) {
             <span className="home-hero__ring home-hero__ring--one" />
             <span className="home-hero__ring home-hero__ring--two" />
             <div className="home-hero__crest">
-              <img src="/logo.png" alt="" width={480} height={322} fetchPriority="high" />
+              <img src="/logo.png" alt="" width={352} height={294} fetchPriority="high" />
             </div>
             <span className="home-hero__chip home-hero__chip--top">МГТУ им. Н. Э. Баумана</span>
             <span className="home-hero__chip home-hero__chip--bottom">

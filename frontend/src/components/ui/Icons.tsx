@@ -109,6 +109,24 @@ export function TrophyIcon(props: IconProps) {
   );
 }
 
+export function StarIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.2 1 5.9L12 17l-5.2 2.9 1-5.9-4.3-4.2 5.9-.8L12 3.6Z" />
+    </StrokeIcon>
+  );
+}
+
+export function HistoryIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6" />
+      <path d="M4 4.5v4.2h4.2" />
+      <path d="M12 8v4.2l2.8 1.7" />
+    </StrokeIcon>
+  );
+}
+
 export function MenuIcon(props: IconProps) {
   return (
     <StrokeIcon {...props}>

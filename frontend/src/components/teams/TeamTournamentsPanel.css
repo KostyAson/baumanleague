@@ -1,0 +1,308 @@
+.team-tournament-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.team-tournament-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px 13px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(14, 17, 22, 0.04);
+  transition: border-color 0.18s var(--ease-out);
+}
+
+.team-tournament-card:hover {
+  border-color: var(--line-strong);
+}
+
+.team-tournament-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.team-tournament-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.team-tournament-card__code {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-muted);
+  font-size: 9.5px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ink-600);
+}
+
+.team-tournament-card__code--cup {
+  border-color: rgba(200, 16, 46, 0.14);
+  background: var(--red-soft);
+  color: var(--red-dark);
+}
+
+.team-tournament-card__code--supercup {
+  border-color: rgba(47, 111, 214, 0.16);
+  background: var(--blue-soft);
+  color: #1f54ae;
+}
+
+.team-tournament-card__name {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-900);
+  transition: color 0.16s var(--ease-out);
+}
+
+.team-tournament-card__title:hover .team-tournament-card__name {
+  color: var(--red);
+}
+
+.team-tournament-card__tag {
+  flex: none;
+}
+
+.team-tournament-card__meta {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--ink-500);
+}
+
+.team-tournament-card__winner {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid rgba(184, 138, 27, 0.34);
+  border-radius: 999px;
+  background: rgba(216, 178, 60, 0.18);
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7d5c09;
+}
+
+.team-tournament-card__standing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+
+.team-tournament-card__place {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 11.5px;
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-600);
+}
+
+.team-tournament-card__place.is-place-1 {
+  border-color: rgba(184, 138, 27, 0.34);
+  background: rgba(216, 178, 60, 0.18);
+  color: #7d5c09;
+}
+
+.team-tournament-card__place.is-place-2 {
+  border-color: rgba(120, 134, 152, 0.34);
+  background: rgba(169, 180, 195, 0.22);
+  color: #596576;
+}
+
+.team-tournament-card__place.is-place-3 {
+  border-color: rgba(156, 97, 54, 0.32);
+  background: rgba(194, 130, 80, 0.17);
+  color: #8a5226;
+}
+
+.team-tournament-card__standing-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.team-tournament-card__standing-title {
+  font-size: 12.5px;
+  line-height: 1.25;
+  font-weight: 800;
+  color: var(--ink-950);
+}
+
+.team-tournament-card__record {
+  font-size: 10.5px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--ink-500);
+  overflow-wrap: anywhere;
+}
+
+.team-tournament-card__form {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.team-tournament-card__form-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 8.5px;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.team-tournament-card__form-dot--w {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.team-tournament-card__form-dot--d {
+  background: var(--surface);
+  color: var(--ink-500);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.team-tournament-card__form-dot--l {
+  background: var(--red-soft);
+  color: var(--red-dark);
+}
+
+.team-tournament-card__leaders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.team-tournament-card__leader-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.team-tournament-card__leader-title {
+  margin: 0;
+  font-size: 9.5px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-400);
+}
+
+.team-tournament-card__leader-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.team-tournament-card__leader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.team-tournament-card__player {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--ink-800);
+  transition: color 0.16s var(--ease-out);
+}
+
+.team-tournament-card__player:hover {
+  color: var(--red);
+}
+
+.team-tournament-card__player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-tournament-card__value {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--surface-muted);
+  font-size: 11.5px;
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-800);
+}
+
+.team-tournament-card__note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-500);
+}
+
+@media (max-width: 600px) {
+  .team-tournament-card {
+    padding: 11px 10px 10px;
+    border-radius: 14px;
+  }
+
+  .team-tournament-card__standing {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .team-tournament-card__form {
+    margin-left: auto;
+  }
+}

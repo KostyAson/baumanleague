@@ -1,0 +1,64 @@
+.team-page {
+  padding-bottom: 8px;
+}
+
+.team-page__content {
+  padding-top: 24px;
+  padding-bottom: 46px;
+}
+
+.team-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.team-layout__main,
+.team-layout__aside {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.team-page__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px 0 46px;
+}
+
+.team-page__error,
+.team-page__not-found {
+  padding: 28px 0 60px;
+}
+
+@media (max-width: 1080px) {
+  .team-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .team-page__content {
+    padding-top: 18px;
+    padding-bottom: 34px;
+  }
+
+  .team-layout,
+  .team-layout__main,
+  .team-layout__aside {
+    gap: 18px;
+  }
+
+  .team-page__skeleton {
+    gap: 18px;
+    padding: 16px 0 34px;
+  }
+
+  .team-page__error,
+  .team-page__not-found {
+    padding: 20px 0 44px;
+  }
+}

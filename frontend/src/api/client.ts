@@ -26,6 +26,27 @@ export type PlayerListItem = components['schemas']['PlayerListItem'];
 export type PlayerPage = components['schemas']['Page_PlayerListItem_'];
 export type TeamSquad = components['schemas']['TeamSquad'];
 export type SquadPlayer = components['schemas']['SquadPlayer'];
+export type TeamDetail = components['schemas']['TeamDetail'];
+export type TeamTrophy = components['schemas']['TrophyOut'];
+export type TeamMatches = components['schemas']['TeamMatches'];
+export type TeamTournamentStats = components['schemas']['TeamTournamentStatsOut'];
+export type TeamPlayerStat = components['schemas']['TeamPlayerStatOut'];
+export type PlayerStats = components['schemas']['PlayerStatsOut'];
+export type PlayerStatsReport = components['schemas']['PlayerStatsReport'];
+export type PlayerSeasonStats = components['schemas']['PlayerSeasonStatsOut'];
+export type PlayerTournamentStats = components['schemas']['PlayerTournamentStatsOut'];
+export type HistoryEvent = components['schemas']['HistoryEventOut'];
+export type HistoryEventType = components['schemas']['HistoryEventType'];
+/**
+ * Личная награда игрока. Спецификация не описывает сезон награды отдельным полем, но если
+ * API его пришлёт (`season` или `season_name`), фронтенд его покажет.
+ */
+export type SeasonAward = components['schemas']['SeasonAward'] & {
+  season?: { id?: number; name?: string | null } | null;
+  season_name?: string | null;
+};
+export type AwardCategory = components['schemas']['AwardCategory'];
+export type MatchPage = components['schemas']['Page_MatchListItem_'];
 
 export type LeaderMetric =
   | 'goals'
@@ -376,12 +397,93 @@ export async function fetchPlayersPage(params: PlayersQueryParams = {}): Promise
 }
 
 /** Заявка команды на сезон: используется для фильтра игроков по сезону и турниру. */
-export async function fetchTeamSquad(teamId: number, seasonId: number): Promise<TeamSquad> {
+export async function fetchTeamSquad(teamId: number, seasonId: number | null): Promise<TeamSquad> {
   const { data, error } = await api.GET('/api/v1/teams/{team_id}/squad', {
-    params: { path: { team_id: teamId }, query: { season: seasonId } },
+    params: { path: { team_id: teamId }, query: { season: seasonId ?? undefined } },
   });
   if (error || !data) {
     throw new Error(errorMessage(error, 'Не удалось загрузить заявку команды'));
+  }
+  return data;
+}
+
+export async function fetchTeamDetail(teamId: number): Promise<TeamDetail> {
+  const { data, error } = await api.GET('/api/v1/teams/{team_id}', {
+    params: { path: { team_id: teamId } },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить профиль команды'));
+  }
+  return data;
+}
+
+export async function fetchTeamMatches(
+  teamId: number,
+  limit = 5,
+  seasonId: number | null = null,
+): Promise<TeamMatches> {
+  const { data, error } = await api.GET('/api/v1/teams/{team_id}/matches', {
+    params: {
+      path: { team_id: teamId },
+      query: { limit, season: seasonId ?? undefined },
+    },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить матчи команды'));
+  }
+  return data;
+}
+
+export async function fetchTeamTournamentStats(
+  teamId: number,
+  tournamentId: number,
+  limit = 5,
+): Promise<TeamTournamentStats> {
+  const { data, error } = await api.GET(
+    '/api/v1/teams/{team_id}/tournaments/{tournament_id}/stats',
+    {
+      params: {
+        path: { team_id: teamId, tournament_id: tournamentId },
+        query: { limit },
+      },
+    },
+  );
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить статистику команды в турнире'));
+  }
+  return data;
+}
+
+export async function fetchPlayerStats(playerId: number): Promise<PlayerStatsReport> {
+  const { data, error } = await api.GET('/api/v1/players/{player_id}/stats', {
+    params: { path: { player_id: playerId } },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить статистику игрока'));
+  }
+  return data;
+}
+
+export async function fetchPlayerMatches(
+  playerId: number,
+  limit = 10,
+  offset = 0,
+): Promise<MatchPage> {
+  const { data, error } = await api.GET('/api/v1/players/{player_id}/matches', {
+    params: { path: { player_id: playerId }, query: { limit, offset } },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить матчи игрока'));
+  }
+  return data;
+}
+
+export async function fetchPlayerHistory(playerId: number): Promise<HistoryEvent[]> {
+  const { data, error } = await api.GET('/api/v1/players/{player_id}/history', {
+    params: { path: { player_id: playerId } },
+  });
+  if (error || !data) {
+    throw new Error(errorMessage(error, 'Не удалось загрузить историю перемещений игрока'));
   }
   return data;
 }

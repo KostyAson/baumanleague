@@ -1,0 +1,200 @@
+.player-history-panel {
+  padding: 12px 12px 12px;
+}
+
+.player-history {
+  display: flex;
+  flex-direction: column;
+}
+
+.player-history__item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+
+.player-history__item:last-child {
+  padding-bottom: 0;
+}
+
+.player-history__item::before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--line);
+}
+
+.player-history__item:last-child::before {
+  display: none;
+}
+
+.player-history__marker {
+  position: relative;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--ink-400);
+  box-shadow: 0 0 0 4px rgba(14, 17, 22, 0.06);
+}
+
+.player-history__item--joined .player-history__marker {
+  background: var(--green);
+  box-shadow: 0 0 0 4px rgba(35, 134, 90, 0.14);
+}
+
+.player-history__item--transfer .player-history__marker {
+  background: var(--blue);
+  box-shadow: 0 0 0 4px rgba(47, 111, 214, 0.14);
+}
+
+.player-history__item--released .player-history__marker {
+  background: var(--red);
+  box-shadow: 0 0 0 4px rgba(200, 16, 46, 0.14);
+}
+
+.player-history__item--returned .player-history__marker {
+  background: var(--amber);
+  box-shadow: 0 0 0 4px rgba(180, 122, 31, 0.16);
+}
+
+.player-history__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.player-history__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.player-history__kind {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  font-size: 9px;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-600);
+}
+
+.player-history__item--joined .player-history__kind {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.player-history__item--transfer .player-history__kind {
+  background: var(--blue-soft);
+  color: #1f54ae;
+}
+
+.player-history__item--released .player-history__kind {
+  background: var(--red-soft);
+  color: var(--red-dark);
+}
+
+.player-history__item--returned .player-history__kind {
+  background: var(--amber-soft);
+  color: #8a5c12;
+}
+
+.player-history__date {
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink-400);
+}
+
+.player-history__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 650;
+  color: var(--ink-700);
+}
+
+.player-history__team {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 750;
+  color: var(--ink-900);
+  transition: color 0.16s var(--ease-out);
+}
+
+.player-history__team:hover {
+  color: var(--red);
+}
+
+.player-history__team span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-history__team .team-logo {
+  width: 18px;
+  height: 18px;
+}
+
+.player-history__team .team-logo__initials {
+  font-size: 6.5px;
+}
+
+.player-history__arrow {
+  font-weight: 800;
+  color: var(--ink-400);
+}
+
+.player-history__note {
+  font-size: 10.5px;
+  font-style: italic;
+  font-weight: 600;
+  color: var(--ink-400);
+}
+
+.player-history__empty {
+  padding: 16px 8px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-500);
+}
+
+.player-history-skeleton {
+  height: 240px;
+  border-radius: 18px;
+}
+
+@media (max-width: 600px) {
+  .player-history-panel {
+    padding: 10px 9px;
+  }
+
+  .player-history-skeleton {
+    height: 200px;
+  }
+}

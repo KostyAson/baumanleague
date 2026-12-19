@@ -4,7 +4,9 @@ import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ParticipantsPage } from './pages/ParticipantsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { PlayerPage } from './pages/PlayerPage';
 import { StatisticsPage } from './pages/StatisticsPage';
+import { TeamPage } from './pages/TeamPage';
 import { TournamentPage } from './pages/TournamentPage';
 import { TournamentsPage } from './pages/TournamentsPage';
 
@@ -35,26 +37,8 @@ export function App() {
             />
           }
         />
-        <Route
-          path="teams/:id"
-          element={
-            <PlaceholderPage
-              eyebrow="Профиль"
-              title="Команда"
-              description="Заявка, результаты и история выступлений команды."
-            />
-          }
-        />
-        <Route
-          path="players/:id"
-          element={
-            <PlaceholderPage
-              eyebrow="Профиль"
-              title="Игрок"
-              description="Статистика, последние матчи и история перемещений футболиста."
-            />
-          }
-        />
+        <Route path="teams/:id" element={<TeamPage />} />
+        <Route path="players/:id" element={<PlayerPage />} />
         <Route path="participants" element={<ParticipantsPage />} />
         <Route path="statistics" element={<StatisticsPage />} />
         <Route

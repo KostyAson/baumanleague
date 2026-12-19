@@ -1,14 +1,21 @@
 import { useMemo } from 'react';
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { sortTeamsByName } from '../lib/filters';
+import { sortSeasonTournaments } from '../lib/tournaments';
 import {
   fetchHome,
   fetchPlayer,
+  fetchPlayerHistory,
+  fetchPlayerMatches,
+  fetchPlayerStats,
   fetchPlayersPage,
   fetchSeasonDetail,
   fetchSeasons,
   fetchStatsTable,
+  fetchTeamDetail,
+  fetchTeamMatches,
   fetchTeamSquad,
+  fetchTeamTournamentStats,
   fetchTeams,
   fetchTournamentBracket,
   fetchTournamentDetail,
@@ -21,6 +28,8 @@ import {
   type SeasonTournament,
   type TeamListItem,
   type TeamRef,
+  type TeamTournamentStats,
+  type TournamentDetail,
   type PlayerRef,
 } from './client';
 
@@ -340,6 +349,190 @@ export function useSeasonSquads(
     isError: results.some((result) => result.isError),
     refetch: () => {
       void Promise.all(results.map((result) => result.refetch()));
+    },
+  };
+}
+
+/* --- Профили команд и игроков --- */
+
+export function useTeamDetailQuery(teamId: number | null) {
+  return useQuery({
+    queryKey: ['team', teamId],
+    queryFn: () => {
+      if (teamId == null) throw new Error('Команда не выбрана');
+      return fetchTeamDetail(teamId);
+    },
+    enabled: teamId != null,
+  });
+}
+
+/**
+ * Заявка команды на сезон. Если сезон не передан, API отдаёт текущий — так страница команды
+ * открывается без ожидания справочника сезонов.
+ */
+export function useTeamSquadQuery(teamId: number | null, seasonId: number | null) {
+  return useQuery({
+    queryKey: ['team-squad', teamId, seasonId],
+    queryFn: () => {
+      if (teamId == null) throw new Error('Команда не выбрана');
+      return fetchTeamSquad(teamId, seasonId);
+    },
+    enabled: teamId != null,
+  });
+}
+
+export function useTeamMatchesQuery(teamId: number | null, limit = 5) {
+  return useQuery({
+    queryKey: ['team', teamId, 'matches', limit],
+    queryFn: () => {
+      if (teamId == null) throw new Error('Команда не выбрана');
+      return fetchTeamMatches(teamId, limit);
+    },
+    enabled: teamId != null,
+  });
+}
+
+export function usePlayerDetailQuery(playerId: number | null) {
+  return useQuery({
+    queryKey: ['player', playerId],
+    queryFn: () => {
+      if (playerId == null) throw new Error('Игрок не выбран');
+      return fetchPlayer(playerId);
+    },
+    enabled: playerId != null,
+  });
+}
+
+export function usePlayerStatsQuery(playerId: number | null) {
+  return useQuery({
+    queryKey: ['player', playerId, 'stats'],
+    queryFn: () => {
+      if (playerId == null) throw new Error('Игрок не выбран');
+      return fetchPlayerStats(playerId);
+    },
+    enabled: playerId != null,
+  });
+}
+
+export function usePlayerMatchesQuery(playerId: number | null, limit: number, offset: number) {
+  return useQuery({
+    queryKey: ['player', playerId, 'matches', limit, offset],
+    queryFn: () => {
+      if (playerId == null) throw new Error('Игрок не выбран');
+      return fetchPlayerMatches(playerId, limit, offset);
+    },
+    enabled: playerId != null,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function usePlayerHistoryQuery(playerId: number | null) {
+  return useQuery({
+    queryKey: ['player', playerId, 'history'],
+    queryFn: () => {
+      if (playerId == null) throw new Error('Игрок не выбран');
+      return fetchPlayerHistory(playerId);
+    },
+    enabled: playerId != null,
+  });
+}
+
+export interface TeamSeasonTournamentEntry {
+  tournament: TournamentDetail;
+  stats: TeamTournamentStats | undefined;
+}
+
+export interface TeamSeasonTournamentsResult {
+  items: TeamSeasonTournamentEntry[];
+  isLoading: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => void;
+}
+
+/**
+ * Турниры сезона, в которых участвует команда, вместе с её статистикой в них
+ * (`GET /teams/{id}/tournaments/{tournament_id}/stats`).
+ *
+ * Сначала загружаются турниры сезона и их участники, затем статистика — только по тем турнирам,
+ * где команда действительно заявлена. Карточки показываются после загрузки всех блоков, поэтому
+ * частично заполненные карточки не мелькают.
+ */
+export function useTeamSeasonTournaments(
+  teamId: number | null,
+  seasonId: number | null,
+): TeamSeasonTournamentsResult {
+  const seasonQuery = useSeasonDetailQuery(seasonId);
+  const seasonTournaments = useMemo(
+    () => sortSeasonTournaments(seasonQuery.data?.tournaments ?? []),
+    [seasonQuery.data],
+  );
+
+  const detailResults = useQueries({
+    queries: seasonTournaments.map((tournament) => ({
+      queryKey: ['tournament', tournament.id],
+      queryFn: () => fetchTournamentDetail(tournament.id),
+      staleTime: 10 * 60_000,
+      enabled: teamId != null,
+    })),
+  });
+
+  const participating = useMemo(() => {
+    if (teamId == null) return [];
+    return detailResults
+      .map((result) => result.data)
+      .filter(
+        (tournament): tournament is TournamentDetail =>
+          tournament != null && tournament.teams.some((entry) => entry.team.id === teamId),
+      );
+  }, [detailResults, teamId]);
+
+  const statsResults = useQueries({
+    queries: participating.map((tournament) => ({
+      queryKey: ['team-tournament-stats', teamId, tournament.id],
+      queryFn: () => {
+        if (teamId == null) throw new Error('Команда не выбрана');
+        return fetchTeamTournamentStats(teamId, tournament.id);
+      },
+      staleTime: 5 * 60_000,
+      enabled: teamId != null,
+    })),
+  });
+
+  const items = useMemo(
+    () =>
+      participating.map((tournament, index) => ({
+        tournament,
+        stats: statsResults[index]?.data,
+      })),
+    [participating, statsResults],
+  );
+
+  const detailsPending =
+    teamId != null &&
+    seasonTournaments.length > 0 &&
+    detailResults.some((result) => result.isPending);
+  const statsPending =
+    teamId != null && participating.length > 0 && statsResults.some((result) => result.isPending);
+
+  return {
+    items,
+    isLoading: seasonQuery.isPending || detailsPending || statsPending,
+    isFetching:
+      teamId != null &&
+      (seasonQuery.isFetching ||
+        detailResults.some((result) => result.isFetching) ||
+        statsResults.some((result) => result.isFetching)),
+    isError:
+      teamId != null &&
+      (seasonQuery.isError ||
+        detailResults.some((result) => result.isError) ||
+        statsResults.some((result) => result.isError)),
+    refetch: () => {
+      void seasonQuery.refetch();
+      void Promise.all(detailResults.map((result) => result.refetch()));
+      void Promise.all(statsResults.map((result) => result.refetch()));
     },
   };
 }

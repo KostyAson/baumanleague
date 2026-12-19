@@ -1,0 +1,74 @@
+.player-page {
+  padding-bottom: 8px;
+}
+
+.player-page__content {
+  padding-top: 24px;
+  padding-bottom: 46px;
+}
+
+.player-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.player-layout__main,
+.player-layout__aside {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.player-page__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px 0 46px;
+}
+
+.player-page__stats-skeleton {
+  height: 104px;
+  border-radius: 14px;
+}
+
+.player-page__aside-skeleton {
+  height: 240px;
+  border-radius: 18px;
+}
+
+.player-page__error,
+.player-page__not-found {
+  padding: 28px 0 60px;
+}
+
+@media (max-width: 1080px) {
+  .player-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .player-page__content {
+    padding-top: 18px;
+    padding-bottom: 34px;
+  }
+
+  .player-layout,
+  .player-layout__main,
+  .player-layout__aside {
+    gap: 18px;
+  }
+
+  .player-page__skeleton {
+    gap: 18px;
+    padding: 16px 0 34px;
+  }
+
+  .player-page__error,
+  .player-page__not-found {
+    padding: 20px 0 44px;
+  }
+}

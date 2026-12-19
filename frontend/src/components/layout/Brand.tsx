@@ -14,7 +14,7 @@ export function Brand({ onClick }: BrandProps) {
       aria-label="Bauman League — Бауманская футбольная лига, на главную"
     >
       <span className="brand__crest">
-        <img src="/logo.png" alt="" width={480} height={322} decoding="async" />
+        <img src="/logo.png" alt="" width={352} height={294} decoding="async" />
       </span>
       <span className="brand__copy">
         <span className="brand__name">BAUMAN LEAGUE</span>
