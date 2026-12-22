@@ -1,141 +1,39 @@
 .stats-table__scroll {
-  margin: 0 -2px;
-  padding: 0 2px;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  padding: 0 8px;
   scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-
-.stats-table__scroll::-webkit-scrollbar {
-  height: 7px;
-}
-
-.stats-table__scroll::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: var(--line-strong);
-}
-
-.stats-table__scroll::-webkit-scrollbar-track {
-  background: transparent;
 }
 
 .stats-table {
-  width: 100%;
   min-width: 880px;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.stats-table th,
-.stats-table td {
-  padding: 0 7px;
 }
 
 .stats-table thead th {
-  padding-top: 9px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 9.5px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-align: right;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--ink-400);
-}
-
-.stats-table thead th.stats-table__place {
-  text-align: center;
-}
-
-.stats-table thead th.stats-table__player,
-.stats-table thead th.stats-table__team {
-  text-align: left;
-}
-
-.stats-table abbr {
-  text-decoration: none;
-  cursor: help;
-}
-
-.stats-table__sort {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 3px;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: inherit;
-  transition: color 0.16s var(--ease-out);
-}
-
-.stats-table__sort:hover {
-  color: var(--ink-900);
-}
-
-.stats-table__sort-icon {
-  display: inline-flex;
-  opacity: 0.28;
-  transition: opacity 0.16s var(--ease-out);
-}
-
-.stats-table__sort:hover .stats-table__sort-icon {
-  opacity: 0.65;
-}
-
-.stats-table thead th.is-sorted .stats-table__sort {
-  color: var(--red);
-}
-
-.stats-table thead th.is-sorted .stats-table__sort-icon {
-  opacity: 1;
-}
-
-.stats-table tbody tr {
-  border-bottom: 1px solid var(--line);
-  transition: background 0.14s var(--ease-out);
-}
-
-.stats-table tbody tr:last-child {
-  border-bottom: 0;
-}
-
-.stats-table tbody tr:hover {
-  background: var(--surface-muted);
+  padding-top: 10px;
 }
 
 .stats-table tbody th,
 .stats-table tbody td {
-  height: 44px;
-  vertical-align: middle;
+  height: 42px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
-.stats-table tbody th {
-  font-weight: inherit;
-}
-
-.stats-table .stats-table__place {
-  width: 42px;
-  padding-left: 10px;
-  padding-right: 4px;
+.stats-table__place {
+  width: 40px;
   text-align: center;
 }
 
 .stats-table__place-value {
-  font-size: 11px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-400);
+  color: var(--text-3);
 }
 
-.stats-table .stats-table__player {
-  width: 100%;
-  min-width: 200px;
-  max-width: 280px;
-  padding-right: 12px;
+.stats-table__player {
+  width: 32%;
   text-align: left;
 }
 
@@ -148,85 +46,91 @@
 
 .stats-table__player-name {
   overflow: hidden;
-  font-size: 13px;
-  line-height: 1.25;
-  font-weight: 750;
+  font-size: var(--fs-sm);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-900);
-  transition: color 0.16s var(--ease-out);
+  color: var(--text);
+  transition: color 0.15s ease;
 }
 
 .stats-table__player-link:hover .stats-table__player-name {
-  color: var(--red);
+  color: var(--accent);
 }
 
-.stats-table .stats-table__team {
-  width: 180px;
-  max-width: 200px;
+.stats-table__team {
   text-align: left;
 }
 
 .stats-table__team-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 100%;
   min-width: 0;
-  font-size: 11.5px;
-  line-height: 1.25;
-  font-weight: 650;
-  color: var(--ink-600);
-  transition: color 0.16s var(--ease-out);
-}
-
-.stats-table__team-link:hover {
-  color: var(--red);
 }
 
 .stats-table__team-name {
   overflow: hidden;
+  font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-2);
+  transition: color 0.15s ease;
+}
+
+.stats-table__team-link:hover .stats-table__team-name {
+  color: var(--accent);
 }
 
 .stats-table__muted {
-  font-size: 11px;
-  font-style: italic;
-  color: var(--ink-400);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
-.stats-table .stats-table__num {
+.stats-table__num {
   width: 46px;
+  color: var(--text-2);
 }
 
-.stats-table tbody .stats-table__num {
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--ink-700);
+.stats-table__num--active {
+  font-weight: 600;
+  color: var(--text);
 }
 
-.stats-table tbody .stats-table__num--active {
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--ink-950);
+.stats-table__sort-cell {
+  padding-right: 4px;
+  padding-left: 4px;
 }
 
-@media (max-width: 760px) {
-  .stats-table {
-    min-width: 800px;
-  }
+.stats-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  transition: color 0.15s ease;
+}
 
-  .stats-table .stats-table__player {
-    min-width: 150px;
-  }
+.stats-table__sort:hover,
+.stats-table__sort-cell.is-sorted .stats-table__sort {
+  color: var(--text);
+}
 
-  .stats-table .stats-table__team {
-    width: 130px;
-  }
+.stats-table__sort-icon {
+  display: inline-flex;
+  color: var(--line-strong);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
 
-  .stats-table .stats-table__num {
-    width: 38px;
-  }
+.stats-table__sort:hover .stats-table__sort-icon,
+.stats-table__sort:focus-visible .stats-table__sort-icon {
+  opacity: 1;
+}
+
+.stats-table__sort-cell.is-sorted .stats-table__sort-icon {
+  color: var(--accent);
+  opacity: 1;
 }

@@ -5,15 +5,15 @@
 .tournament-page__content {
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  padding-top: 24px;
-  padding-bottom: 46px;
+  gap: 24px;
+  padding-top: 22px;
+  padding-bottom: 44px;
 }
 
 .tournament-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 22px;
+  gap: 20px;
   align-items: start;
 }
 
@@ -21,7 +21,7 @@
 .tournament-layout__stats {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   min-width: 0;
 }
 
@@ -41,13 +41,13 @@
 .tournament-page__skeleton {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 20px 0 46px;
+  gap: 20px;
+  padding: 20px 0 44px;
 }
 
 .tournament-page__error,
 .tournament-page__not-found {
-  padding: 28px 0 60px;
+  padding: 24px 0 56px;
 }
 
 @media (max-width: 1080px) {
@@ -64,24 +64,24 @@
 
 @media (max-width: 600px) {
   .tournament-page__content {
-    gap: 22px;
+    gap: 20px;
     padding-top: 18px;
-    padding-bottom: 34px;
+    padding-bottom: 32px;
   }
 
   .tournament-layout,
   .tournament-layout__primary,
   .tournament-layout__stats {
-    gap: 18px;
+    gap: 16px;
   }
 
   .tournament-page__skeleton {
-    gap: 18px;
-    padding: 16px 0 34px;
+    gap: 16px;
+    padding: 16px 0 32px;
   }
 
   .tournament-page__error,
   .tournament-page__not-found {
-    padding: 20px 0 44px;
+    padding: 18px 0 40px;
   }
 }

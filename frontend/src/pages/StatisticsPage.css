@@ -1,86 +1,62 @@
 .statistics-page__inner {
-  gap: 22px;
+  gap: 18px;
+}
+
+.stats-panel {
+  gap: 0;
+  padding: 0 0 10px;
+}
+
+.stats-panel__title {
+  padding: 12px 14px 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.stats-panel__hint {
+  padding: 4px 14px 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.stats-panel .pagination {
+  padding: 12px 14px 2px;
+}
+
+.stats-skeleton__head {
+  height: 34px;
+  margin: 12px 14px 0;
+  background: var(--bg-soft);
+}
+
+.stats-skeleton__row {
+  height: 42px;
+  margin: 0 14px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-soft);
+  opacity: 0.6;
 }
 
 .statistics-page__loading {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 .statistics-skeleton__toolbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
+  gap: 12px;
 }
 
 .statistics-skeleton__select {
-  flex: 0 1 200px;
-  width: 200px;
-  height: 64px;
-  border-radius: 12px;
+  width: min(100%, 220px);
+  height: 62px;
 }
 
-.stats-panel {
-  gap: 8px;
-  padding: 14px 14px 10px;
-}
-
-.stats-panel__title {
-  margin: 0;
-  font-size: 17px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--ink-950);
-}
-
-.stats-panel__hint {
-  margin-top: 4px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  font-weight: 600;
-  color: var(--ink-500);
-}
-
-.stats-skeleton__head {
-  height: 22px;
-  width: 180px;
-  margin: 2px 4px 6px;
-  border-radius: 8px;
-  background: linear-gradient(100deg, #eae4d9 18%, #f8f5ef 38%, #eae4d9 58%);
-  background-size: 220% 100%;
-  animation: tournament-shimmer 1.3s ease-in-out infinite;
-}
-
-.stats-skeleton__row {
-  height: 40px;
-  border-top: 1px solid var(--line);
-  background: linear-gradient(100deg, #ede7dc 18%, #faf8f3 38%, #ede7dc 58%);
-  background-size: 220% 100%;
-  animation: tournament-shimmer 1.3s ease-in-out infinite;
-}
-
-.stats-skeleton__row:first-of-type {
-  border-top: 0;
-}
-
-@media (max-width: 700px) {
+@media (max-width: 600px) {
   .statistics-page__inner {
-    gap: 18px;
-  }
-
-  .statistics-skeleton__select {
-    flex: 1 1 100%;
-    width: 100%;
-    height: 60px;
-  }
-
-  .stats-panel {
-    padding: 10px 8px 8px;
-  }
-
-  .stats-panel__title {
-    font-size: 16px;
+    gap: 14px;
   }
 }

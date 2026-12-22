@@ -78,7 +78,6 @@ export function MatchCard({ match, variant, logos }: MatchCardProps) {
           <span className="match-card__round">{roundLabel(tournament.type, match.round)}</span>
           {badge ? (
             <span className={`match-card__status match-card__status--${badge.tone}`}>
-              <span className="match-card__status-dot" aria-hidden="true" />
               {badge.label}
             </span>
           ) : null}
@@ -115,7 +114,7 @@ export function MatchCard({ match, variant, logos }: MatchCardProps) {
                 <TeamLogo
                   name={name}
                   logoUrl={row.team ? logos.get(row.team.id) : undefined}
-                  size="md"
+                  size="sm"
                 />
                 <span className="match-card__team-name">{name}</span>
               </>
@@ -134,7 +133,7 @@ export function MatchCard({ match, variant, logos }: MatchCardProps) {
                 )}
                 {isFinished ? (
                   <span
-                    className={`match-card__score${
+                    className={`match-card__score num${
                       scoreMissing ? ' match-card__score--missing' : ''
                     }`}
                   >
@@ -153,7 +152,7 @@ export function MatchCard({ match, variant, logos }: MatchCardProps) {
         <span className="match-card__venue">
           {match.venue ? (
             <>
-              <MapPinIcon width={14} height={14} />
+              <MapPinIcon width={13} height={13} />
               <span title={match.venue.address ?? match.venue.name}>{match.venue.name}</span>
             </>
           ) : (
@@ -163,11 +162,11 @@ export function MatchCard({ match, variant, logos }: MatchCardProps) {
 
         <Link
           to={`/matches/${match.id}`}
-          className="match-card__more"
+          className="text-link"
           aria-label={`Открыть матч: ${homeName} — ${awayName}`}
         >
           Подробнее
-          <ChevronRightIcon width={14} height={14} />
+          <ChevronRightIcon width={13} height={13} />
         </Link>
       </div>
     </article>

@@ -1,17 +1,17 @@
 .season-select {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-width: min(100%, 260px);
+  gap: 5px;
+  min-width: min(100%, 240px);
 }
 
 .season-select__label {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: 0.11em;
+  font-weight: 500;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .season-select__control {
@@ -21,25 +21,22 @@
 
 .season-select__input {
   width: 100%;
-  min-height: 44px;
-  padding: 0 42px 0 15px;
+  height: 40px;
+  padding: 0 36px 0 12px;
   border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
-  font-size: 14px;
-  font-weight: 750;
-  color: var(--ink-900);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  transition:
-    border-color 0.16s var(--ease-out),
-    box-shadow 0.16s var(--ease-out);
+  transition: border-color 0.15s ease;
 }
 
 .season-select__input:hover:not(:disabled) {
-  border-color: var(--ink-500);
+  border-color: var(--text-2);
 }
 
 .season-select__input:disabled {
@@ -50,8 +47,8 @@
 .season-select__icon {
   position: absolute;
   top: 50%;
-  right: 14px;
-  color: var(--ink-500);
+  right: 11px;
+  color: var(--text-3);
   pointer-events: none;
   transform: translateY(-50%);
 }
@@ -62,7 +59,6 @@
   }
 
   .season-select__input {
-    min-height: 42px;
-    font-size: 13.5px;
+    height: 38px;
   }
 }

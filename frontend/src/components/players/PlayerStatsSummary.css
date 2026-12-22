@@ -1,63 +1,40 @@
 .player-stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--line);
 }
 
 .player-stat-tile {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-height: 84px;
-  padding: 12px 13px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  gap: 2px;
+  padding: 10px 12px;
   background: var(--surface);
-  box-shadow: var(--shadow-card);
 }
 
 .player-stat-tile dt {
-  font-size: 9.5px;
-  line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .player-stat-tile dd {
-  margin: auto 0 0;
-  font-size: 24px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  line-height: 1.1;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-950);
+  color: var(--text);
 }
 
 .player-stat-tile--skeleton {
-  min-height: 84px;
-  border-radius: 14px;
-}
-
-@media (max-width: 600px) {
-  .player-stat-grid {
-    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-    gap: 8px;
-  }
-
-  .player-stat-tile {
-    min-height: 78px;
-    padding: 10px 11px;
-    border-radius: 12px;
-  }
-
-  .player-stat-tile dt {
-    font-size: 9px;
-    letter-spacing: 0.06em;
-  }
-
-  .player-stat-tile dd {
-    font-size: 21px;
-  }
+  height: 64px;
+  border-radius: 0;
+  animation: none;
 }

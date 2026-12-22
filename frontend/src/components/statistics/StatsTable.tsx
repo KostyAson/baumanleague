@@ -23,7 +23,7 @@ export function StatsTable({ rows, startIndex, sort, onSort, logos }: StatsTable
 
   return (
     <div className="stats-table__scroll">
-      <table className="stats-table">
+      <table className="table stats-table">
         <caption className="sr-only">Статистика игроков</caption>
         <thead>
           <tr>

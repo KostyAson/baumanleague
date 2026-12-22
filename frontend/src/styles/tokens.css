@@ -1,0 +1,63 @@
+/* Дизайн-токены. Единственный источник значений цвета, типографики и геометрии. */
+:root {
+  /* Поверхности и линии */
+  --bg: #ffffff;
+  --bg-soft: #f3f5f7;
+  --bg-sunken: #e9edf1;
+  --surface: #ffffff;
+  --line: #e2e6ea;
+  --line-strong: #c6ced6;
+
+  /* Текст */
+  --text: #0d1117;
+  --text-2: #4b5563;
+  --text-3: #7d8794;
+  --text-invert: #ffffff;
+  --text-invert-2: rgba(255, 255, 255, 0.62);
+  --text-invert-3: rgba(255, 255, 255, 0.4);
+
+  /* Акцент лиги (красный из герба) */
+  --accent: #d0202a;
+  --accent-dark: #a8151f;
+  --accent-weak: #fdf0f0;
+
+  /* Смысловые цвета: только статусы и исходы */
+  --win: #18794e;
+  --draw: #6b7280;
+  --loss: #b42318;
+  --warn: #a96a10;
+  --info: #1f6fd0;
+  --win-weak: #eaf5ef;
+  --draw-weak: #f1f3f5;
+  --loss-weak: #fdecea;
+  --warn-weak: #fbf3e4;
+  --info-weak: #eaf2fd;
+
+  /* Шапка и подвал */
+  --header-bg: #0d1117;
+  --header-line: rgba(255, 255, 255, 0.12);
+
+  /* Типографика */
+  --font-display: 'Oswald', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  --font-text: 'Golos Text', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 26px;
+  --fs-3xl: 34px;
+
+  /* Геометрия */
+  --radius: 2px;
+  --radius-lg: 3px;
+  --container-width: 1240px;
+  --header-height: 56px;
+
+  /* Тени: только у всплывающих слоёв */
+  --shadow-pop: 0 8px 24px rgba(13, 17, 23, 0.14);
+
+  color-scheme: light;
+}

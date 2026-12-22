@@ -2,60 +2,48 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 44px 28px;
-  text-align: center;
-  background: var(--surface);
+  gap: 8px;
+  padding: 40px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  background: var(--surface);
+  text-align: center;
 }
 
 .state-panel--compact {
-  padding: 30px 22px;
+  padding: 26px 20px;
 }
 
 .state-panel__icon {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 4px;
-  border-radius: 16px;
-  background: var(--surface-muted);
-  border: 1px solid var(--line);
-  color: var(--ink-600);
+  color: var(--text-3);
 }
 
 .state-panel--error .state-panel__icon {
-  background: var(--red-soft);
-  border-color: rgba(200, 16, 46, 0.16);
-  color: var(--red);
+  color: var(--accent);
 }
 
 .state-panel__title {
   max-width: 620px;
-  margin: 0;
-  font-size: 23px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  color: var(--ink-950);
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--text);
 }
 
 .state-panel--compact .state-panel__title {
-  font-size: 19px;
+  font-size: var(--fs-lg);
 }
 
 .state-panel__text {
   max-width: 520px;
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--ink-600);
-}
-
-.state-panel__text p {
-  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-2);
 }
 
 .state-panel__text p + p {
@@ -66,16 +54,12 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   margin-top: 8px;
 }
 
 @media (max-width: 600px) {
   .state-panel {
-    padding: 32px 20px;
-  }
-
-  .state-panel__title {
-    font-size: 20px;
+    padding: 30px 18px;
   }
 }

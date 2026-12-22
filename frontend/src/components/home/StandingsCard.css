@@ -1,65 +1,18 @@
 .standings-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
   height: 100%;
-  padding: 16px 18px 14px;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
-  transition:
-    border-color 0.2s var(--ease-out),
-    box-shadow 0.2s var(--ease-out);
-}
-
-.standings-card:hover {
-  border-color: var(--line-strong);
-  box-shadow:
-    0 22px 50px -36px rgba(14, 17, 22, 0.55),
-    0 1px 2px rgba(14, 17, 22, 0.045);
 }
 
 .standings-card__head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px 14px;
-}
-
-.standings-card__heading {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
-
-.standings-card__code {
-  position: relative;
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 42px;
-  height: 38px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--ink-950);
-  font-size: 11px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  color: #fff;
-}
-
-.standings-card__code::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background: var(--red);
+  gap: 12px;
+  padding: 12px 14px 10px;
 }
 
 .standings-card__titles {
@@ -68,174 +21,73 @@
 
 .standings-card__title {
   overflow: hidden;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.15;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: var(--fs-md);
+  line-height: 1.2;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-950);
+  color: var(--text);
 }
 
-.standings-card__title-link {
-  color: inherit;
-  transition: color 0.16s var(--ease-out);
+.standings-card__title a {
+  transition: color 0.15s ease;
 }
 
-.standings-card__title-link:hover {
-  color: var(--red);
+.standings-card__title a:hover {
+  color: var(--accent);
 }
 
 .standings-card__label {
   margin-top: 2px;
-  overflow: hidden;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .standings-card__scroll {
-  margin: 0 -4px;
-  padding: 0 4px;
+  padding: 0 6px;
   overflow-x: auto;
 }
 
 .standings-table {
-  width: 100%;
-  min-width: 300px;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.standings-table th,
-.standings-table td {
-  padding: 0;
+  min-width: 280px;
 }
 
 .standings-table thead th {
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--line);
-  font-size: 9.5px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  text-align: right;
-  color: var(--ink-400);
-}
-
-.standings-table abbr {
-  text-decoration: none;
-  cursor: help;
-}
-
-.standings-table tbody tr {
-  border-bottom: 1px solid var(--line);
-}
-
-.standings-table tbody tr.is-first {
-  background: linear-gradient(
-    90deg,
-    rgba(216, 178, 60, 0.24) 0%,
-    rgba(216, 178, 60, 0.05) 70%,
-    rgba(216, 178, 60, 0) 100%
-  );
-}
-
-.standings-table tbody tr.is-second {
-  background: linear-gradient(
-    90deg,
-    rgba(169, 180, 195, 0.3) 0%,
-    rgba(169, 180, 195, 0.07) 70%,
-    rgba(169, 180, 195, 0) 100%
-  );
-}
-
-.standings-table tbody tr.is-third {
-  background: linear-gradient(
-    90deg,
-    rgba(194, 130, 80, 0.24) 0%,
-    rgba(194, 130, 80, 0.05) 70%,
-    rgba(194, 130, 80, 0) 100%
-  );
-}
-
-.standings-table tbody tr:last-child {
-  border-bottom: 0;
+  padding: 6px 6px 7px;
 }
 
 .standings-table tbody th,
 .standings-table tbody td {
   height: 36px;
-  vertical-align: middle;
+  padding: 0 6px;
 }
 
 .standings-table .col-pos {
-  width: 34px;
-  padding-right: 6px;
+  width: 32px;
   text-align: center;
-}
-
-.standings-table thead .col-pos {
-  text-align: center;
+  color: var(--text-3);
 }
 
 .standings-table .col-team {
   width: 100%;
-  padding-right: 10px;
   text-align: left;
 }
 
 .standings-table .col-num {
-  width: 52px;
-  padding-left: 12px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--ink-700);
+  width: 44px;
+  color: var(--text-2);
 }
 
 .standings-table .col-points {
-  width: 46px;
+  width: 40px;
 }
 
-.standings-table__place {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--surface-muted);
-  font-size: 11px;
-  line-height: 1;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-600);
-}
-
-.standings-table__place.is-first {
-  border-color: rgba(184, 138, 27, 0.34);
-  background: rgba(216, 178, 60, 0.18);
-  color: #7d5c09;
-}
-
-.standings-table__place.is-second {
-  border-color: rgba(120, 134, 152, 0.34);
-  background: rgba(169, 180, 195, 0.22);
-  color: #596576;
-}
-
-.standings-table__place.is-third {
-  border-color: rgba(156, 97, 54, 0.32);
-  background: rgba(194, 130, 80, 0.17);
-  color: #8a5226;
+.standings-table tbody tr.is-top .col-pos {
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--text);
 }
 
 .standings-table__team-link {
@@ -250,108 +102,64 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   line-height: 1.25;
-  font-weight: 700;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-900);
-  transition: color 0.16s var(--ease-out);
+  color: var(--text);
+  transition: color 0.15s ease;
 }
 
 .standings-table__team-link:hover .standings-table__team-name {
-  color: var(--red);
+  color: var(--accent);
 }
 
 .standings-table__diff.is-positive {
-  color: var(--green);
+  color: var(--win);
 }
 
 .standings-table__diff.is-negative {
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .standings-table .standings-table__points {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--ink-950);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .standings-card__empty {
-  padding: 22px 8px;
+  padding: 20px 14px;
   border-top: 1px solid var(--line);
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--ink-500);
+  font-size: var(--fs-sm);
+  color: var(--text-3);
 }
 
 .standings-card__hint {
-  margin-top: -4px;
-  font-size: 11px;
+  padding: 0 14px 10px;
+  font-size: var(--fs-xs);
   line-height: 1.4;
-  font-weight: 600;
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .standings-card__foot {
   display: flex;
   align-items: center;
   margin-top: auto;
-  padding-top: 11px;
+  padding: 10px 14px;
   border-top: 1px solid var(--line);
 }
 
-.standings-card__more {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--ink-700);
-  transition: color 0.16s var(--ease-out);
-}
-
-.standings-card__more svg {
-  transition: transform 0.18s var(--ease-out);
-}
-
-.standings-card__more:hover {
-  color: var(--red);
-}
-
-.standings-card__more:hover svg {
-  transform: translateX(3px);
-}
-
 @media (max-width: 600px) {
-  .standings-card {
-    padding: 14px 14px 12px;
-    border-radius: 16px;
-  }
-
-  .standings-card__title {
-    font-size: 15px;
-  }
-
   .standings-table {
-    min-width: 270px;
-  }
-
-  .standings-table .col-pos {
-    width: 30px;
-    padding-right: 4px;
-  }
-
-  .standings-table .col-team {
-    padding-right: 8px;
+    min-width: 260px;
   }
 
   .standings-table .col-num {
-    width: 40px;
-    padding-left: 8px;
+    width: 36px;
   }
 
   .standings-table .col-points {
-    width: 38px;
+    width: 32px;
   }
 }

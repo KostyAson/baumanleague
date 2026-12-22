@@ -198,10 +198,7 @@ export function TournamentsPage() {
     <div className="tournaments-page">
       <div className="container page tournaments-page__inner">
         <header className="page-heading">
-          <p className="eyebrow">
-            <span className="eyebrow__dot" aria-hidden="true" />
-            Соревнования
-          </p>
+          <p className="eyebrow">Соревнования</p>
           <h1>Турниры</h1>
           <p className="page-heading__lead">
             Лиги дивизионов, Кубок специалистов и Суперкубок: выбирайте сезон и открывайте турнирные

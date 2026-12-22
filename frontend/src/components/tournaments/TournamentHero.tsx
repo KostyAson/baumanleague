@@ -73,8 +73,8 @@ export function TournamentHero({ tournament, logos }: TournamentHeroProps) {
             </div>
           </div>
 
-          <div className="tournament-hero__side">
-            {winner ? (
+          {winner ? (
+            <div className="tournament-hero__side">
               <Link
                 to={`/teams/${winner.id}`}
                 className="tournament-hero__winner"
@@ -89,13 +89,8 @@ export function TournamentHero({ tournament, logos }: TournamentHeroProps) {
                   <span className="tournament-hero__winner-name">{winner.name}</span>
                 </span>
               </Link>
-            ) : (
-              <div className="tournament-hero__emblem" aria-hidden="true">
-                <span className="tournament-hero__emblem-code">{heading.code}</span>
-                <span className="tournament-hero__emblem-label">{heading.label}</span>
-              </div>
-            )}
-          </div>
+            </div>
+          ) : null}
         </div>
       </div>
     </section>

@@ -1,12 +1,11 @@
 .player-avatar {
-  flex: none;
   display: inline-grid;
+  flex: none;
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--surface-muted);
-  border: 1px solid var(--line-strong);
-  color: var(--ink-600);
+  background: var(--bg-soft);
+  color: var(--text-3);
 }
 
 .player-avatar--xs {
@@ -20,19 +19,17 @@
 }
 
 .player-avatar--md {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
 }
 
 .player-avatar--lg {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
 }
 
 .player-avatar--image {
-  padding: 0;
-  background: #fff;
-  border-color: rgba(14, 17, 22, 0.12);
+  background: var(--bg-soft);
 }
 
 .player-avatar--image img {
@@ -42,22 +39,27 @@
   object-fit: cover;
 }
 
+.player-avatar--fallback {
+  border: 1px solid var(--line);
+}
+
 .player-avatar__initials {
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  color: var(--ink-600);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-3);
 }
 
 .player-avatar--sm .player-avatar__initials {
-  font-size: 9.5px;
+  font-size: 10px;
 }
 
 .player-avatar--md .player-avatar__initials {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .player-avatar--lg .player-avatar__initials {
-  font-size: 15px;
+  font-size: 17px;
 }

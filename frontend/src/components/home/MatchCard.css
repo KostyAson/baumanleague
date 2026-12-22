@@ -1,25 +1,11 @@
 .match-card {
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  height: 100%;
-  padding: 14px 16px 12px;
+  gap: 10px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
-  transition:
-    border-color 0.2s var(--ease-out),
-    box-shadow 0.2s var(--ease-out),
-    transform 0.2s var(--ease-out);
-}
-
-.match-card:hover {
-  border-color: var(--line-strong);
-  box-shadow:
-    0 22px 50px -36px rgba(14, 17, 22, 0.55),
-    0 1px 2px rgba(14, 17, 22, 0.045);
-  transform: translateY(-2px);
 }
 
 .match-card__top {
@@ -27,7 +13,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 22px;
+  min-height: 20px;
 }
 
 .match-card__top .tag {
@@ -42,69 +28,53 @@
 }
 
 .match-card__round {
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .match-card__status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  font-size: 10.5px;
-  line-height: 1.2;
-  font-weight: 800;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  font-weight: 500;
   white-space: nowrap;
-  color: var(--ink-600);
+  color: var(--text-2);
 }
 
 .match-card__status--amber {
-  background: var(--amber-soft);
-  color: #8a5c12;
+  border-color: rgba(169, 106, 16, 0.35);
+  color: var(--warn);
 }
 
 .match-card__status--red {
-  background: var(--red-soft);
-  color: var(--red-dark);
-}
-
-.match-card__status-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+  border-color: rgba(208, 32, 42, 0.35);
+  color: var(--accent-dark);
 }
 
 .match-card__main {
-  display: flex;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
   align-items: center;
-  gap: 14px;
 }
 
 .match-card__when {
   display: flex;
-  flex: none;
   align-items: center;
   justify-content: center;
-  width: 62px;
-  min-height: 76px;
-  padding: 8px 4px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-muted);
+  min-height: 46px;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
   text-align: center;
-}
-
-.match-card--upcoming .match-card__when {
-  border-color: rgba(200, 16, 46, 0.15);
-  background: var(--red-soft);
 }
 
 .match-card__date {
@@ -115,155 +85,105 @@
   width: 100%;
 }
 
-.match-card__day {
-  font-size: 24px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-900);
+.match-card__date--tbd {
+  font-size: var(--fs-2xs);
+  line-height: 1.25;
+  color: var(--text-3);
 }
 
-.match-card--upcoming .match-card__day {
-  color: var(--red-dark);
+.match-card__day {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  line-height: 1;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .match-card__month {
-  font-size: 9.5px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: var(--fs-2xs);
+  line-height: 1.1;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--ink-500);
-}
-
-.match-card--upcoming .match-card__month {
-  color: var(--red);
+  color: var(--text-3);
 }
 
 .match-card__time {
   margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.2;
-  font-weight: 800;
+  font-size: var(--fs-xs);
+  line-height: 1.1;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-600);
-}
-
-.match-card--upcoming .match-card__time {
-  color: var(--red);
-}
-
-.match-card__date--tbd {
-  font-size: 9.5px;
-  line-height: 1.3;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: var(--ink-500);
-}
-
-.match-card--upcoming .match-card__date--tbd {
-  color: var(--red-dark);
+  color: var(--text-2);
 }
 
 .match-card__teams {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
 .match-card__team-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   min-width: 0;
-  min-height: 36px;
 }
 
 .match-card__team-link {
-  display: inline-flex;
-  flex: 1;
+  display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  color: inherit;
+  flex: 1;
 }
 
 .match-card__team-name {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-800);
-  transition: color 0.16s var(--ease-out);
+  color: var(--text);
+  transition: color 0.15s ease;
 }
 
-.match-card__team-row.is-winner .match-card__team-name {
-  font-weight: 800;
-  color: var(--ink-950);
+a.match-card__team-link:hover .match-card__team-name {
+  color: var(--accent);
 }
 
 .match-card__team-row.is-loser .match-card__team-name {
-  color: var(--ink-500);
-}
-
-.match-card__team-link:hover .match-card__team-name {
-  color: var(--red);
+  color: var(--text-2);
 }
 
 .match-card__team-row.is-tbd .match-card__team-name {
-  font-style: italic;
-  font-weight: 600;
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .match-card__score {
-  display: inline-grid;
   flex: none;
-  place-items: center;
-  min-width: 32px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 9px;
-  background: var(--surface-muted);
-  font-size: 16px;
+  min-width: 20px;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
   line-height: 1;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-800);
-}
-
-.match-card__team-row.is-winner .match-card__score {
-  background: var(--red-soft);
-  color: var(--red-dark);
-}
-
-.match-card__team-row.is-loser .match-card__score {
-  background: transparent;
-  color: var(--ink-500);
+  font-weight: 600;
+  text-align: right;
+  color: var(--text);
 }
 
 .match-card__score--missing {
-  background: transparent;
-  color: var(--ink-400);
-  font-weight: 700;
+  color: var(--text-3);
+}
+
+.match-card__team-row.is-loser .match-card__score {
+  color: var(--text-2);
 }
 
 .match-card__note {
-  margin: -2px 0 0;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--surface-muted);
-  font-size: 11.5px;
-  line-height: 1.35;
-  font-weight: 650;
-  color: var(--ink-600);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
 }
 
 .match-card__footer {
@@ -271,7 +191,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
@@ -279,16 +198,14 @@
 .match-card__venue {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
-  font-size: 11.5px;
-  font-weight: 650;
-  color: var(--ink-600);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
 .match-card__venue svg {
   flex: none;
-  color: var(--ink-400);
 }
 
 .match-card__venue > span {
@@ -298,61 +215,12 @@
 }
 
 .match-card__muted {
-  color: var(--ink-400);
-  font-weight: 600;
+  color: var(--text-3);
 }
 
-.match-card__more {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: var(--ink-700);
-  transition: color 0.16s var(--ease-out);
-}
-
-.match-card__more svg {
-  transition: transform 0.16s var(--ease-out);
-}
-
-.match-card__more:hover {
-  color: var(--red);
-}
-
-.match-card__more:hover svg {
-  transform: translateX(2px);
-}
-
-@media (max-width: 600px) {
-  .match-card {
-    padding: 13px 13px 11px;
-  }
-
+@media (max-width: 420px) {
   .match-card__main {
-    gap: 11px;
-  }
-
-  .match-card__when {
-    width: 56px;
-    min-height: 72px;
-  }
-
-  .match-card__team-name {
-    font-size: 13.5px;
-  }
-
-  .match-card .team-logo--md {
-    width: 28px;
-    height: 28px;
-  }
-
-  .match-card .team-logo--md .team-logo__initials {
-    font-size: 10px;
-  }
-
-  .match-card__round {
-    letter-spacing: 0.06em;
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 10px;
   }
 }

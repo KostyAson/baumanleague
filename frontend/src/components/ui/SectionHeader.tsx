@@ -13,7 +13,6 @@ export function SectionHeader({ id, title, linkTo, linkLabel }: SectionHeaderPro
   return (
     <div className="section-header">
       <h2 id={id} className="section-header__title">
-        <span className="section-header__mark" aria-hidden="true" />
         {title}
       </h2>
       {linkTo && linkLabel ? (

@@ -13,13 +13,6 @@ interface StandingsCardProps {
   logos: TeamLogoMap;
 }
 
-function podiumClass(position: number): string {
-  if (position === 1) return 'is-first';
-  if (position === 2) return 'is-second';
-  if (position === 3) return 'is-third';
-  return '';
-}
-
 export function StandingsCard({ league, logos }: StandingsCardProps) {
   const titleId = useId();
   const heading = getStandingsHeading(league);
@@ -30,22 +23,13 @@ export function StandingsCard({ league, logos }: StandingsCardProps) {
   return (
     <article className="standings-card" aria-labelledby={titleId}>
       <header className="standings-card__head">
-        <div className="standings-card__heading">
-          <span className="standings-card__code" aria-hidden="true">
-            {heading.code}
-          </span>
-          <div className="standings-card__titles">
-            <h3 id={titleId} className="standings-card__title" title={heading.title}>
-              <Link
-                to={`/tournaments/${league.tournament.id}`}
-                className="standings-card__title-link"
-                aria-label={league.tournament.name}
-              >
-                {heading.title}
-              </Link>
-            </h3>
-            <p className="standings-card__label">{heading.label}</p>
-          </div>
+        <div className="standings-card__titles">
+          <h3 id={titleId} className="standings-card__title" title={heading.title}>
+            <Link to={`/tournaments/${league.tournament.id}`} aria-label={league.tournament.name}>
+              {heading.title}
+            </Link>
+          </h3>
+          <p className="standings-card__label">{heading.label}</p>
         </div>
       </header>
 
@@ -53,7 +37,7 @@ export function StandingsCard({ league, logos }: StandingsCardProps) {
         <p className="standings-card__empty">Таблица пока не сформирована.</p>
       ) : (
         <div className="standings-card__scroll">
-          <table className="standings-table">
+          <table className="table standings-table">
             <caption className="sr-only">{tableName}</caption>
             <thead>
               <tr>
@@ -61,7 +45,7 @@ export function StandingsCard({ league, logos }: StandingsCardProps) {
                   <span className="sr-only">Место</span>
                   <span aria-hidden="true">#</span>
                 </th>
-                <th scope="col" className="col-team">
+                <th scope="col" className="col-team is-text">
                   Команда
                 </th>
                 <th scope="col" className="col-num">
@@ -77,21 +61,16 @@ export function StandingsCard({ league, logos }: StandingsCardProps) {
             </thead>
             <tbody>
               {rows.map((row) => {
-                const podium = podiumClass(row.position);
                 const diffClass =
                   row.goal_difference > 0
                     ? ' is-positive'
                     : row.goal_difference < 0
                       ? ' is-negative'
                       : '';
-                const placeClasses = ['standings-table__place'];
-                if (podium) placeClasses.push(podium);
 
                 return (
-                  <tr key={row.team.id} className={podium || undefined}>
-                    <td className="col-pos">
-                      <span className={placeClasses.join(' ')}>{row.position}</span>
-                    </td>
+                  <tr key={row.team.id} className={row.position <= 3 ? 'is-top' : undefined}>
+                    <td className="col-pos">{row.position}</td>
                     <th scope="row" className="col-team">
                       <Link
                         to={`/teams/${row.team.id}`}
@@ -122,11 +101,11 @@ export function StandingsCard({ league, logos }: StandingsCardProps) {
       <div className="standings-card__foot">
         <Link
           to={`/tournaments/${league.tournament.id}`}
-          className="standings-card__more"
+          className="text-link"
           aria-label={`Перейти к турниру: ${league.tournament.name}`}
         >
           Перейти к турниру
-          <ArrowRightIcon width={15} height={15} />
+          <ArrowRightIcon width={14} height={14} />
         </Link>
       </div>
     </article>

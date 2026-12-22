@@ -37,12 +37,12 @@ export function TeamsStrip({ teams }: TeamsStripProps) {
               return (
                 <li key={team.id}>
                   <Link to={`/teams/${team.id}`} className="team-tile" title={team.name}>
-                    <TeamLogo name={team.name} logoUrl={team.logo_url} size="lg" />
+                    <TeamLogo name={team.name} logoUrl={team.logo_url} size="md" />
                     <span className="team-tile__body">
                       <span className="team-tile__name">{team.name}</span>
                       {short ? <span className="team-tile__short">{short}</span> : null}
                     </span>
-                    <ChevronRightIcon className="team-tile__arrow" width={16} height={16} />
+                    <ChevronRightIcon className="team-tile__arrow" width={15} height={15} />
                   </Link>
                 </li>
               );

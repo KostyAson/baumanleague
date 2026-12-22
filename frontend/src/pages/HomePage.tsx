@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { useHomeQuery, useTeamsDirectory } from '../api/hooks';
-import { HomeHero } from '../components/home/HomeHero';
+import { HomeMasthead } from '../components/home/HomeMasthead';
 import { MatchCard } from '../components/home/MatchCard';
 import { StandingsCard } from '../components/home/StandingsCard';
 import { TeamsStrip } from '../components/home/TeamsStrip';
@@ -202,7 +202,7 @@ export function HomePage() {
 
   return (
     <div className="home-page">
-      <HomeHero
+      <HomeMasthead
         season={home?.season ?? null}
         loading={homeQuery.isPending}
         failed={homeQuery.isError}

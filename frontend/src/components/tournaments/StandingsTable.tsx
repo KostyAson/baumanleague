@@ -214,7 +214,7 @@ interface StandingsTableViewProps {
 function StandingsTableView({ columns, rows, logos }: StandingsTableViewProps) {
   return (
     <div className="full-standings__scroll">
-      <table className="full-standings">
+      <table className="table full-standings">
         <caption className="sr-only">Турнирная таблица</caption>
         <thead>
           <tr>

@@ -435,10 +435,7 @@ export function StatisticsPage() {
     <div className="statistics-page">
       <div className="container page statistics-page__inner">
         <header className="page-heading">
-          <p className="eyebrow">
-            <span className="eyebrow__dot" aria-hidden="true" />
-            Аналитика
-          </p>
+          <p className="eyebrow">Аналитика</p>
           <h1>Статистика</h1>
           <p className="page-heading__lead">
             Голы, передачи, карточки, сухие матчи и MVP игроков лиги. Выбирайте сезон, турнир и

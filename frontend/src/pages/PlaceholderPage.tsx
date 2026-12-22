@@ -12,10 +12,7 @@ export function PlaceholderPage({ eyebrow, title, description }: PlaceholderPage
   return (
     <div className="container page">
       <header className="page-heading">
-        <p className="eyebrow">
-          <span className="eyebrow__dot" aria-hidden="true" />
-          {eyebrow}
-        </p>
+        <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
         <p className="page-heading__lead">{description}</p>
       </header>

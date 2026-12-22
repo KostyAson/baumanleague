@@ -3,14 +3,14 @@
 }
 
 .match-page__content {
-  padding-top: 24px;
-  padding-bottom: 46px;
+  padding-top: 22px;
+  padding-bottom: 44px;
 }
 
 .match-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
@@ -18,66 +18,47 @@
 .match-layout__aside {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   min-width: 0;
 }
 
 .match-page__skeleton {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 20px 0 46px;
+  gap: 20px;
+  padding: 20px 0 44px;
 }
 
 .match-page__error,
 .match-page__not-found {
-  padding: 28px 0 60px;
+  padding: 24px 0 56px;
 }
 
 @media (max-width: 1080px) {
-  /*
-   * Одноколоночная раскладка (планшет и телефон): секции основной колонки и правой колонки
-   * выстраиваются в один поток, а «Личные встречи» уходят в самый конец страницы.
-   */
   .match-layout {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 22px;
-  }
-
-  .match-layout__main {
-    display: contents;
-  }
-
-  .match-layout__aside {
-    order: 1;
-  }
-
-  .match-h2h-section {
-    order: 2;
+    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 600px) {
   .match-page__content {
     padding-top: 18px;
-    padding-bottom: 34px;
+    padding-bottom: 32px;
   }
 
   .match-layout,
   .match-layout__main,
   .match-layout__aside {
-    gap: 18px;
+    gap: 16px;
   }
 
   .match-page__skeleton {
-    gap: 18px;
-    padding: 16px 0 34px;
+    gap: 16px;
+    padding: 16px 0 32px;
   }
 
   .match-page__error,
   .match-page__not-found {
-    padding: 20px 0 44px;
+    padding: 18px 0 40px;
   }
 }

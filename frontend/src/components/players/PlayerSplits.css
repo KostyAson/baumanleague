@@ -1,59 +1,55 @@
 .player-splits-panel {
-  gap: 4px;
-  padding: 8px 10px 10px;
+  gap: 0;
+  padding: 0;
 }
 
 .player-splits__scroll {
-  margin: 0 -2px;
-  padding: 0 2px;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  padding: 0 8px;
   scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
 }
 
-.player-splits__scroll::-webkit-scrollbar {
-  height: 7px;
-}
-
-.player-splits__scroll::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: var(--line-strong);
-}
-
-.player-splits__scroll::-webkit-scrollbar-track {
-  background: transparent;
+.player-splits__empty {
+  padding: 14px 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
 }
 
 .player-splits {
   width: 100%;
-  min-width: 720px;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.player-splits th,
-.player-splits td {
-  padding: 0 7px;
+  min-width: 660px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .player-splits thead th {
-  padding-top: 9px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 9.5px;
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: var(--fs-2xs);
   line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: 0.07em;
+  font-weight: 500;
+  letter-spacing: 0.06em;
   text-align: right;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--ink-400);
+  color: var(--text-3);
 }
 
-.player-splits thead th.player-splits__label {
-  padding-left: 6px;
-  text-align: left;
+.player-splits tbody th,
+.player-splits tbody td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  vertical-align: middle;
+}
+
+.player-splits tbody tr:last-child th,
+.player-splits tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.player-splits tbody tr:hover {
+  background: var(--bg-soft);
 }
 
 .player-splits abbr {
@@ -61,94 +57,59 @@
   cursor: help;
 }
 
-.player-splits tbody tr {
-  border-bottom: 1px solid var(--line);
-}
-
-.player-splits tbody tr:last-child {
-  border-bottom: 0;
-}
-
-.player-splits tbody th,
-.player-splits tbody td {
-  height: 42px;
-  vertical-align: middle;
-}
-
 .player-splits .player-splits__label {
   width: 100%;
-  min-width: 200px;
-  padding-left: 6px;
-  padding-right: 12px;
   text-align: left;
-}
-
-.player-splits tbody .player-splits__label {
-  font-weight: 700;
-}
-
-.player-splits .player-splits__num {
-  width: 44px;
-}
-
-.player-splits tbody .player-splits__num {
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--ink-700);
+  font-weight: 400;
 }
 
 .player-splits__split {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 
 .player-splits__split-name {
-  font-size: 13px;
-  line-height: 1.25;
-  font-weight: 750;
-  color: var(--ink-900);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
 }
 
 .player-splits__link {
-  font-size: 13px;
-  line-height: 1.25;
-  font-weight: 750;
-  color: var(--ink-900);
-  transition: color 0.16s var(--ease-out);
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  transition: color 0.15s ease;
 }
 
 .player-splits__link:hover {
-  color: var(--red);
+  color: var(--accent);
 }
 
 .player-splits__current {
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--green-soft);
-  font-size: 8.5px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--green);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--radius);
+  background: var(--win-weak);
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--win);
 }
 
 .player-splits__tag {
   flex: none;
-  padding: 2px 6px;
-  font-size: 9px;
 }
 
-.player-splits__empty {
-  padding: 18px 8px;
-  text-align: center;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--ink-500);
+.player-splits-panel--compact .player-splits {
+  min-width: 620px;
 }
 
 .player-splits-skeleton {
@@ -156,65 +117,5 @@
 }
 
 .player-splits-skeleton--compact {
-  height: 196px;
-}
-
-/* Компактный вариант — таблица «Статистика по турнирам» в правой колонке профиля. */
-.player-splits-panel--compact {
-  padding: 6px 6px 8px;
-}
-
-.player-splits-panel--compact .player-splits {
-  min-width: 0;
-}
-
-.player-splits-panel--compact .player-splits thead th {
-  padding-left: 4px;
-  padding-right: 4px;
-}
-
-.player-splits-panel--compact .player-splits tbody th,
-.player-splits-panel--compact .player-splits tbody td {
-  padding-left: 4px;
-  padding-right: 4px;
-}
-
-.player-splits-panel--compact .player-splits .player-splits__label {
-  min-width: 120px;
-  padding-left: 4px;
-  padding-right: 8px;
-}
-
-.player-splits-panel--compact .player-splits .player-splits__num {
-  width: 33px;
-}
-
-.player-splits-panel--compact .player-splits tbody .player-splits__num {
-  font-size: 12px;
-}
-
-.player-splits-panel--compact .player-splits__empty {
-  padding: 14px 6px;
-}
-
-@media (max-width: 760px) {
-  .player-splits-panel {
-    padding: 6px 6px 8px;
-  }
-
-  .player-splits {
-    min-width: 640px;
-  }
-
-  .player-splits .player-splits__label {
-    min-width: 170px;
-  }
-
-  .player-splits .player-splits__num {
-    width: 38px;
-  }
-
-  .player-splits-skeleton {
-    height: 190px;
-  }
+  height: 260px;
 }

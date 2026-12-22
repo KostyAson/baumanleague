@@ -386,10 +386,7 @@ export function ParticipantsPage() {
     <div className="participants-page">
       <div className="container page participants-page__inner">
         <header className="page-heading">
-          <p className="eyebrow">
-            <span className="eyebrow__dot" aria-hidden="true" />
-            Лига
-          </p>
+          <p className="eyebrow">Лига</p>
           <h1>Участники</h1>
           <p className="page-heading__lead">
             Команды и игроки Бауманской футбольной лиги. Команды можно отфильтровать по сезону и

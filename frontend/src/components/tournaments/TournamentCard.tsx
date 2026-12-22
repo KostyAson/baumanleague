@@ -23,9 +23,6 @@ export function TournamentCard({ tournament, logos }: TournamentCardProps) {
   return (
     <article className={`tournament-card tournament-card--${heading.tone}`}>
       <header className="tournament-card__head">
-        <span className="tournament-card__code" aria-hidden="true">
-          {heading.code}
-        </span>
         <div className="tournament-card__titles">
           <h2 className="tournament-card__title">
             <Link to={`/tournaments/${tournament.id}`} title={tournament.name}>

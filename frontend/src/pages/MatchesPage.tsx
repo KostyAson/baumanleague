@@ -524,10 +524,7 @@ export function MatchesPage() {
     <div className="matches-page">
       <div className="container page matches-page__inner">
         <header className="page-heading">
-          <p className="eyebrow">
-            <span className="eyebrow__dot" aria-hidden="true" />
-            Календарь
-          </p>
+          <p className="eyebrow">Календарь</p>
           <h1>Матчи</h1>
           <p className="page-heading__lead">
             Расписание и результаты всех турниров лиги. Выбирайте сезон, турнир, команду и статус,

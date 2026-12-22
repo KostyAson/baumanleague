@@ -24,40 +24,37 @@
 }
 
 .filters-bar__summary {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.3;
-  font-weight: 700;
-  color: var(--ink-500);
+  color: var(--text-3);
 }
 
 .filters-bar__summary strong {
-  font-weight: 800;
-  color: var(--ink-950);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .filters-reset {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 13px;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   line-height: 1;
-  font-weight: 800;
-  color: var(--ink-600);
+  font-weight: 500;
+  color: var(--text-2);
   transition:
-    border-color 0.16s var(--ease-out),
-    background 0.16s var(--ease-out),
-    color 0.16s var(--ease-out);
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .filters-reset:hover {
-  border-color: rgba(200, 16, 46, 0.3);
-  background: var(--red-soft);
-  color: var(--red-dark);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 @media (max-width: 700px) {

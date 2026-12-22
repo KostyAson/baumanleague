@@ -20,22 +20,15 @@ interface TournamentMatchesCardProps {
 
 interface MatchColumnProps {
   title: string;
-  tone: 'upcoming' | 'recent';
   matches: MatchListItem[];
   emptyText: string;
   logos: TeamLogoMap;
 }
 
-function MatchColumn({ title, tone, matches, emptyText, logos }: MatchColumnProps) {
+function MatchColumn({ title, matches, emptyText, logos }: MatchColumnProps) {
   return (
     <div className="tournament-panel tournament-matches-panel">
-      <h3 className="tournament-matches-panel__title">
-        <span
-          className={`tournament-matches-panel__dot tournament-matches-panel__dot--${tone}`}
-          aria-hidden="true"
-        />
-        {title}
-      </h3>
+      <h3 className="tournament-matches-panel__title">{title}</h3>
       {matches.length > 0 ? (
         <div className="tournament-matches__list">
           {matches.map((match) => (
@@ -113,14 +106,12 @@ export function TournamentMatchesCard({
       <div className="tournament-matches-grid">
         <MatchColumn
           title="Ближайшие матчи"
-          tone="upcoming"
           matches={upcoming}
           emptyText="Ближайших матчей пока нет."
           logos={logos}
         />
         <MatchColumn
           title="Последние результаты"
-          tone="recent"
           matches={recent}
           emptyText="Сыгранных матчей пока нет."
           logos={logos}

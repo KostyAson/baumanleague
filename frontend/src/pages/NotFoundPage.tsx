@@ -6,10 +6,7 @@ export function NotFoundPage() {
   return (
     <div className="container page">
       <header className="page-heading">
-        <p className="eyebrow">
-          <span className="eyebrow__dot" aria-hidden="true" />
-          Ошибка 404
-        </p>
+        <p className="eyebrow">Ошибка 404</p>
         <h1>Страница не найдена</h1>
         <p className="page-heading__lead">
           Возможно, ссылка устарела или в адресе опечатка. Вернитесь на главную — там турнирные

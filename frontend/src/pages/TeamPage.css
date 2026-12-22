@@ -3,14 +3,14 @@
 }
 
 .team-page__content {
-  padding-top: 24px;
-  padding-bottom: 46px;
+  padding-top: 22px;
+  padding-bottom: 44px;
 }
 
 .team-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
@@ -18,20 +18,20 @@
 .team-layout__aside {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   min-width: 0;
 }
 
 .team-page__skeleton {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 20px 0 46px;
+  gap: 20px;
+  padding: 20px 0 44px;
 }
 
 .team-page__error,
 .team-page__not-found {
-  padding: 28px 0 60px;
+  padding: 24px 0 56px;
 }
 
 @media (max-width: 1080px) {
@@ -43,22 +43,22 @@
 @media (max-width: 600px) {
   .team-page__content {
     padding-top: 18px;
-    padding-bottom: 34px;
+    padding-bottom: 32px;
   }
 
   .team-layout,
   .team-layout__main,
   .team-layout__aside {
-    gap: 18px;
+    gap: 16px;
   }
 
   .team-page__skeleton {
-    gap: 18px;
-    padding: 16px 0 34px;
+    gap: 16px;
+    padding: 16px 0 32px;
   }
 
   .team-page__error,
   .team-page__not-found {
-    padding: 20px 0 44px;
+    padding: 18px 0 40px;
   }
 }

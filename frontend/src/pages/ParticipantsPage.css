@@ -1,63 +1,51 @@
 .participants-page__inner {
-  gap: 20px;
+  gap: 18px;
 }
 
 .participants-tabs {
   display: inline-flex;
   align-self: flex-start;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-muted);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 
 .participants-tab {
-  min-height: 36px;
+  height: 36px;
   padding: 0 18px;
-  border-radius: 999px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   line-height: 1;
-  font-weight: 800;
-  color: var(--ink-600);
+  font-weight: 500;
+  color: var(--text-2);
   transition:
-    background 0.16s var(--ease-out),
-    color 0.16s var(--ease-out),
-    box-shadow 0.16s var(--ease-out);
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.participants-tab + .participants-tab {
+  border-left: 1px solid var(--line-strong);
 }
 
 .participants-tab:hover {
-  color: var(--ink-950);
+  background: var(--bg-soft);
+  color: var(--text);
 }
 
 .participants-tab.is-active {
-  background: var(--ink-950);
+  background: var(--text);
   color: #fff;
-  box-shadow: 0 8px 18px -12px rgba(14, 17, 22, 0.8);
 }
 
-.team-directory--skeleton {
-  pointer-events: none;
-}
-
-.team-directory__skeleton-card {
-  height: 78px;
-  border-radius: 16px;
-}
-
-@media (max-width: 700px) {
+@media (max-width: 600px) {
   .participants-page__inner {
-    gap: 16px;
+    gap: 14px;
+  }
+
+  .participants-tabs {
+    align-self: stretch;
   }
 
   .participants-tab {
-    min-height: 34px;
-    padding: 0 15px;
-    font-size: 12px;
-  }
-
-  .team-directory__skeleton-card {
-    height: 68px;
-    border-radius: 14px;
+    flex: 1;
   }
 }
